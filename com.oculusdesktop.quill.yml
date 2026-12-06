@@ -22,6 +22,13 @@ modules:
     sources:
       - type: dir
         path: .
-      # TODO(milestone 2): generate with flatpak-cargo-generator from engine/Cargo.lock
-      # once the WordCraft crates are added, then uncomment:
-      # - cargo-sources.json
+      # Offline crates and git checkouts for the engine. Regenerate whenever engine/Cargo.lock changes:
+      #   flatpak-cargo-generator.py engine/Cargo.lock -o cargo-sources.json
+      - cargo-sources.json
+      # wordcraft-fonts embeds its fonts with include_bytes!("../../../../assets/..."), a path that only
+      # resolves inside WordCraft's own workspace. The offline layout puts the crate at
+      # cargo/vendor/wordcraft-fonts/, so those paths land on cargo/assets/: point that at the
+      # assets/ directory of the pinned WordCraft checkout (same rev as engine/Cargo.toml).
+      - type: shell
+        commands:
+          - ln -sfn ../flatpak-cargo/git/wordcraft-ce23acd/assets cargo/assets

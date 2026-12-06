@@ -13,7 +13,21 @@ meson setup build --prefix=/usr
 ninja -C build
 ```
 
-Flatpak: `flatpak-builder --user --install --force-clean build-flatpak com.oculusdesktop.quill.yml`
+Flatpak (needs `com.oculusdesktop.Sdk//27.0` and `flatpak-builder`):
+
+```
+flatpak-builder --user --install --force-clean build-flatpak com.oculusdesktop.quill.yml
+```
+
+The engine builds offline from `cargo-sources.json`. Regenerate it whenever `engine/Cargo.lock` changes, using
+[flatpak-cargo-generator.py](https://github.com/flatpak/flatpak-builder-tools/tree/master/cargo)
+(needs `aiohttp`, `PyYAML` and `tomlkit`):
+
+```
+python3 flatpak-cargo-generator.py engine/Cargo.lock -o cargo-sources.json
+```
+
+If you bump WordCraft, also update the `assets` symlink path in the manifest (it names the pinned commit).
 
 ## Layout
 
