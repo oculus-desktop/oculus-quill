@@ -322,3 +322,28 @@ fn dirty_stays_set_after_undoing_back_to_the_start() {
     assert!(!st["can_undo"].as_bool().unwrap());
     assert!(st["dirty"].as_bool().unwrap());
 }
+
+#[test]
+fn state_reports_paragraph_list_colour_and_table_context() {
+    let s = Session::sample();
+    s.ok("caret.set", json!({ "page": 0, "x": 150.0, "y": 300.0 }));
+    let st = s.state();
+    assert_eq!(st["in_table"], json!(false));
+    assert!(st["paragraph"].is_object(), "paragraph state missing: {st}");
+    assert_eq!(st["paragraph"]["list"], json!(false));
+
+    s.ok("para.alignCenter", json!({}));
+    assert_eq!(s.state()["paragraph"]["align"], json!("center"));
+    s.ok("para.alignRight", json!({}));
+    assert_eq!(s.state()["paragraph"]["align"], json!("right"));
+
+    s.ok("para.bullets", json!({}));
+    assert_eq!(s.state()["paragraph"]["list"], json!(true));
+    s.ok("para.bullets", json!({}));
+    assert_eq!(s.state()["paragraph"]["list"], json!(false));
+
+    s.ok("select.all", json!({}));
+    s.ok("format.color", json!({ "color": "FF0000" }));
+    let colour = s.state()["format"]["color"].as_str().unwrap_or("").to_uppercase();
+    assert!(colour.contains("FF0000"), "colour was {colour}");
+}

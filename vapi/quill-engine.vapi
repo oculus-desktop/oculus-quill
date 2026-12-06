@@ -39,5 +39,6 @@ namespace QuillEngine {
         public unowned string? result ();
         [CCode (cname = "qe_session_state")]
         public string? get_state ();
+        public string? take_requests ();
     }
 }

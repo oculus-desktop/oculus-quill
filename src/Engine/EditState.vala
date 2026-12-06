@@ -37,6 +37,31 @@ public class Quill.Engine.EditState : Object {
     /** Font size in points at the caret, or 0 if unknown. */
     public double size { get; private set; }
     public string? font { get; private set; }
+    public bool subscript { get; private set; }
+    public bool superscript { get; private set; }
+    /** Text colour as "RRGGBB", "auto", or null where the selection mixes colours. */
+    public string? color { get; private set; }
+    /** Highlight colour as "RRGGBB", or null for none (or a mix). */
+    public string? highlight { get; private set; }
+    /** Id and display name of the character style at the caret, if any. */
+    public string? char_style { get; private set; }
+    public string? char_style_name { get; private set; }
+
+    /** "left", "center", "right", "justify" or "distribute" for the paragraph at the caret. */
+    public string paragraph_align { get; private set; default = "left"; }
+    public double indent_left { get; private set; }
+    public double indent_first { get; private set; }
+    public double space_before { get; private set; }
+    public double space_after { get; private set; }
+    /** Line spacing as a multiple of single, or 0 when it is fixed or unknown. */
+    public double line_spacing_multiple { get; private set; }
+    /** The paragraph is a bulleted or numbered list item. */
+    public bool in_list { get; private set; }
+    public int list_level { get; private set; }
+    /** Paragraph style id at the caret ("Heading1", "Normal", …), or null. */
+    public string? paragraph_style { get; private set; }
+    /** The caret is inside a table cell. */
+    public bool in_table { get; private set; }
 
     /** Parses the engine's state JSON; null if it is malformed. */
     public static EditState? parse (string json) {
@@ -100,8 +125,40 @@ public class Quill.Engine.EditState : Object {
             s.strike = f.get_boolean_member_with_default ("strike", false);
             s.size = f.get_double_member_with_default ("size", 0);
             s.font = string_member (f, "font");
+            s.subscript = f.get_boolean_member_with_default ("subscript", false);
+            s.superscript = f.get_boolean_member_with_default ("superscript", false);
+            s.color = string_member (f, "color");
+            s.highlight = string_member (f, "highlight");
+            s.char_style = string_member (f, "style");
+            s.char_style_name = string_member (f, "style_name");
+        }
+
+        s.in_table = o.get_boolean_member_with_default ("in_table", false);
+        if (o.has_member ("paragraph") && o.get_member ("paragraph").get_node_type () == Json.NodeType.OBJECT) {
+            var p = o.get_object_member ("paragraph");
+            s.paragraph_align = string_member (p, "align") ?? "left";
+            s.indent_left = number_member (p, "indent_left");
+            s.indent_first = number_member (p, "indent_first");
+            s.space_before = number_member (p, "space_before");
+            s.space_after = number_member (p, "space_after");
+            s.in_list = p.get_boolean_member_with_default ("list", false);
+            s.list_level = (int) number_member (p, "list_level");
+            s.paragraph_style = string_member (p, "style");
+            if (p.has_member ("line_spacing") && p.get_member ("line_spacing").get_node_type () == Json.NodeType.OBJECT) {
+                var l = p.get_object_member ("line_spacing");
+                if (string_member (l, "rule") == "multiple") {
+                    s.line_spacing_multiple = number_member (l, "value");
+                }
+            }
         }
         return s;
+    }
+
+    private static double number_member (Json.Object o, string name) {
+        if (o.has_member (name) && o.get_member (name).get_node_type () == Json.NodeType.VALUE) {
+            return o.get_double_member (name);
+        }
+        return 0;
     }
 
     private static string? string_member (Json.Object o, string name) {

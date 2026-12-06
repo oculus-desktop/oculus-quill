@@ -350,6 +350,13 @@ fn state_json(s: &mut Session) -> Value {
     let id = s.document_id();
     let fmt = s.run("format.state", &json!({})).unwrap_or(Value::Null);
     let format = json!({
+        "color": fmt["color"],
+        "highlight": fmt["highlight"],
+        "subscript": fmt["subscript"].as_bool().unwrap_or(false),
+        "superscript": fmt["superscript"].as_bool().unwrap_or(false),
+        "style": fmt["style"],
+        "style_name": fmt["styleName"],
+        "lang": fmt["lang"],
         "bold": fmt["bold"].as_bool().unwrap_or(false),
         "italic": fmt["italic"].as_bool().unwrap_or(false),
         "underline": fmt["underline"].as_bool().unwrap_or(false),
@@ -357,6 +364,8 @@ fn state_json(s: &mut Session) -> Value {
         "size": fmt["size"],
         "font": fmt["font"],
     });
+    let paragraph = paragraph_state(s);
+    let in_table = s.sel.focus.path.0.len() > 1;
     json!({
         "rev": s.rev(),
         "dirty": s.document_dirty(id),
@@ -369,8 +378,49 @@ fn state_json(s: &mut Session) -> Value {
         "selection": selection,
         "has_selection": !collapsed,
         "format": format,
+        "paragraph": paragraph,
+        "in_table": in_table,
         "path": s.path,
     })
+}
+
+/// The paragraph at the caret as the toolbar needs it: resolved alignment, indents, spacing,
+/// whether it is a list item (and at which level) and its outline level. Style and direct
+/// formatting are merged, so a Heading 1 reports what it looks like, not just what was set on it.
+fn paragraph_state(s: &mut Session) -> Value {
+    let path = serde_json::to_value(&s.sel.focus.path).unwrap_or_else(|_| json!([0]));
+    let Ok(v) = s.run("document.paragraph", &json!({"path": path})) else { return Value::Null };
+    let r = &v["resolved"];
+    json!({
+        "align": r["align"].as_str().unwrap_or("left"),
+        "indent_left": r["indentLeft"],
+        "indent_right": r["indentRight"],
+        "indent_first": r["indentFirst"],
+        "space_before": r["spaceBefore"],
+        "space_after": r["spaceAfter"],
+        "line_spacing": r["lineSpacing"],
+        "outline_level": r["outlineLevel"],
+        "list": r["numbering"].is_object() && r["numbering"]["num"].as_u64().unwrap_or(0) != 0,
+        "list_level": r["numbering"]["level"],
+        "style": v["paragraph"]["style"],
+    })
+}
+
+/// Takes the requests the engine queued for the host's UI since the last call, as a JSON array
+/// (e.g. `[{"open":"find"}]` when a command wanted a dialog the host should show). Free with
+/// `qe_string_free`; NULL on error. Quill builds its own dialogs, so this is how it notices a
+/// command that fell back to one instead of doing its work.
+///
+/// # Safety
+/// `session` must be valid.
+#[no_mangle]
+pub unsafe extern "C" fn qe_session_take_requests(session: *mut QeSession) -> *mut c_char {
+    let Some(q) = session.as_mut() else { return std::ptr::null_mut() };
+    let taken = catch_unwind(AssertUnwindSafe(|| std::mem::take(&mut q.session.ui_requests)));
+    match taken {
+        Ok(requests) => CString::new(Value::Array(requests).to_string()).map(CString::into_raw).unwrap_or(std::ptr::null_mut()),
+        Err(_) => std::ptr::null_mut(),
+    }
 }
 
 /// Document revision the image was rendered at.
@@ -485,6 +535,23 @@ mod tests {
             }
             assert_eq!(qe_session_new_document(s, c"nope".as_ptr()), QE_EINVAL);
             assert!(!qe_session_error(s).is_null());
+            qe_session_free(s);
+        }
+    }
+
+    #[test]
+    fn dialog_requests_can_be_taken_once() {
+        unsafe {
+            let s = qe_session_new();
+            assert_eq!(qe_session_run(s, c"file.print".as_ptr(), std::ptr::null()), QE_OK);
+            let first = qe_session_take_requests(s);
+            assert!(!first.is_null());
+            let text = CStr::from_ptr(first).to_str().unwrap().to_owned();
+            qe_string_free(first);
+            assert!(text.contains("print"), "expected a print request, got {text}");
+            let second = qe_session_take_requests(s);
+            assert_eq!(CStr::from_ptr(second).to_str().unwrap(), "[]");
+            qe_string_free(second);
             qe_session_free(s);
         }
     }

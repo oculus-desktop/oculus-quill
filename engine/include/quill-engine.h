@@ -35,6 +35,8 @@ const char *qe_session_result (const QeSession *session);  /* owned by session; 
 /* JSON snapshot: rev, dirty, pages, can_undo/redo, caret, selection rectangles, format at the caret.
  * Positions are in points on their page. Free with qe_string_free. */
 char       *qe_session_state (QeSession *session);
+/* JSON array of the dialog/UI requests the engine queued since the last call ([] if none). Free with qe_string_free. */
+char       *qe_session_take_requests (QeSession *session);
 
 uint32_t       qe_image_width (const QeImage *image);
 uint32_t       qe_image_height (const QeImage *image);
