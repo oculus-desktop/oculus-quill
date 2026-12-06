@@ -480,6 +480,13 @@ public class Quill.DocumentView : Gtk.Box {
         }
         if (result.state != null) {
             apply_state (result.state, result.sizes, reveal);
+            if (result.ok && (command.has_prefix ("view.") || command.has_prefix ("layout."))) {
+                // Neither changes the revision, but both change what the pages look like.
+                foreach (var page in pages) {
+                    page.release ();
+                }
+                schedule_refresh (0);
+            }
         }
         return result;
     }
@@ -1063,6 +1070,11 @@ public class Quill.DocumentView : Gtk.Box {
     }
 
     /** Jumps to a page (1-based). */
+    /** Shows or hides the formatting bar (hidden in focus mode). */
+    public void set_format_bar_visible (bool visible) {
+        format_revealer.reveal_child = visible;
+    }
+
     public void grab_focus_canvas () {
         canvas.grab_focus ();
     }

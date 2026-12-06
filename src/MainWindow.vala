@@ -8,6 +8,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
     public DocumentView document_view { get; private set; }
     private NavigationPane navigation_pane;
     private Adw.OverlaySplitView split_view;
+    private Gtk.HeaderBar header;
     private Gtk.Stack stack;
     private Adw.ToastOverlay toast_overlay;
     private Gtk.Label title_label;
@@ -103,7 +104,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         };
         title_label.add_css_class ("title");
 
-        var header = new Gtk.HeaderBar () {
+        header = new Gtk.HeaderBar () {
             title_widget = title_label
         };
         header.add_css_class (Granite.STYLE_CLASS_FLAT);
@@ -348,6 +349,30 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         var new_comment = new SimpleAction ("new-comment", null);
         new_comment.activate.connect (show_new_comment);
         add_action (new_comment);
+        var view_mode = new SimpleAction.stateful ("view-mode", VariantType.STRING, new Variant.string ("print"));
+        view_mode.change_state.connect ((value) => {
+            var mode = value.get_string ();
+            string[] known = { "print", "web", "draft", "outline", "read" };
+            string[] commands = { "view.printLayout", "view.webLayout", "view.draft", "view.outline", "view.readMode" };
+            for (int i = 0; i < known.length; i++) {
+                if (known[i] == mode) {
+                    view_mode.set_state (value);
+                    document_view.run.begin (commands[i], null, false);
+                }
+            }
+        });
+        add_action (view_mode);
+        var focus_mode = new SimpleAction.stateful ("focus-mode", null, new Variant.boolean (false));
+        focus_mode.change_state.connect ((value) => {
+            focus_mode.set_state (value);
+            header.visible = !value.get_boolean ();
+            document_view.set_format_bar_visible (!value.get_boolean ());
+            fullscreened = value.get_boolean ();
+        });
+        add_action (focus_mode);
+        var full_screen = new SimpleAction ("full-screen", null);
+        full_screen.activate.connect (() => { fullscreened = !fullscreened; });
+        add_action (full_screen);
         var footnote = new SimpleAction ("insert-footnote", null);
         footnote.activate.connect (() => InsertDialogs.note (document_view, this, false));
         add_action (footnote);
@@ -486,6 +511,28 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         zoom_item.set_attribute ("custom", "s", "zoom");
         zoom_section.append_item (zoom_item);
         menu.append_section (null, zoom_section);
+
+        var modes = new Menu ();
+        var print_item = new MenuItem (_("Print Layout"), null);
+        print_item.set_action_and_target_value ("win.view-mode", new Variant.string ("print"));
+        modes.append_item (print_item);
+        var web_item = new MenuItem (_("Web Layout"), null);
+        web_item.set_action_and_target_value ("win.view-mode", new Variant.string ("web"));
+        modes.append_item (web_item);
+        var draft_item = new MenuItem (_("Draft"), null);
+        draft_item.set_action_and_target_value ("win.view-mode", new Variant.string ("draft"));
+        modes.append_item (draft_item);
+        var outline_item = new MenuItem (_("Outline"), null);
+        outline_item.set_action_and_target_value ("win.view-mode", new Variant.string ("outline"));
+        modes.append_item (outline_item);
+        var read_item = new MenuItem (_("Read Mode"), null);
+        read_item.set_action_and_target_value ("win.view-mode", new Variant.string ("read"));
+        modes.append_item (read_item);
+        var modes_section = new Menu ();
+        modes_section.append_submenu (_("View"), modes);
+        modes_section.append (_("Focus Mode"), "win.focus-mode");
+        modes_section.append (_("Full Screen"), "win.full-screen");
+        menu.append_section (null, modes_section);
 
         var view_section = new Menu ();
         view_section.append (_("Navigation Pane"), "win.navigation");

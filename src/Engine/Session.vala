@@ -195,7 +195,9 @@ public class Quill.Engine.Session : Object {
                 result.error = handle.error () ?? "unknown error";
             }
             result.state = EditState.parse (handle.get_state () ?? "");
-            if (result.state != null && result.state.pages != known_pages) {
+            // View and layout commands can resize pages without changing how many there are.
+            var relayout = command.has_prefix ("view.") || command.has_prefix ("layout.");
+            if (result.state != null && (result.state.pages != known_pages || relayout)) {
                 result.sizes = read_sizes (handle);
                 known_pages = result.sizes.length;
             }

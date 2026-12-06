@@ -656,3 +656,31 @@ fn state_exposes_paragraph_text_and_caret_for_assistive_technology() {
     s.ok("caret.left", json!({}));
     assert_eq!(s.state()["accessible"]["caret"], 9);
 }
+
+#[test]
+fn view_modes_succeed_and_report_through_view_state() {
+    let s = Session::sample();
+    let print_pages = s.state()["pages"].as_u64().unwrap();
+    for (cmd, mode) in [
+        ("view.webLayout", "web"),
+        ("view.draft", "draft"),
+        ("view.outline", "outline"),
+        ("view.printLayout", "print"),
+    ] {
+        s.ok(cmd, json!({}));
+        let v = s.ok("view.state", json!({}));
+        eprintln!("MODE {cmd} -> {} pages={} read={}", v["mode"], s.state()["pages"], v["readMode"]);
+        assert!(v["mode"].as_str().unwrap().to_lowercase().starts_with(&mode[..3]), "{cmd}: {}", v["mode"]);
+    }
+    s.ok("view.readMode", json!({}));
+    eprintln!("READ pages={}", s.state()["pages"]);
+    s.ok("view.readColumnWidth", json!({"value": "narrow"}));
+    s.ok("view.readPageColor", json!({"value": "sepia"}));
+    s.ok("view.readMode", json!({}));
+    s.ok("view.printLayout", json!({}));
+    assert_eq!(s.state()["pages"].as_u64().unwrap(), print_pages);
+    assert_eq!(s.ok("view.focus", json!({"value": true}))["value"], true);
+    s.ok("view.focus", json!({"value": false}));
+    s.ok("view.hideWhiteSpace", json!({"value": true}));
+    s.ok("view.hideWhiteSpace", json!({"value": false}));
+}

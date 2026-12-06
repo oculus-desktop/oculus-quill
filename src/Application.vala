@@ -90,6 +90,8 @@ public class Quill.Application : Gtk.Application {
         set_accels_for_action ("win.replace", { "<Control>h" });
         set_accels_for_action ("win.goto-page", { "<Control><Alt>g" });
         set_accels_for_action ("win.update-fields", { "F9" });
+        set_accels_for_action ("win.full-screen", { "F11" });
+        set_accels_for_action ("win.focus-mode", { "F10" });
         set_accels_for_action ("win.print", { "<Control>p" });
         set_accels_for_action ("win.navigation", { "F8" });
         set_accels_for_action ("win.track-changes", { "<Control><Shift>e" });
