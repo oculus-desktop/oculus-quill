@@ -28,10 +28,17 @@ public class Quill.Application : Gtk.Application {
         Style.load ();
 
         var quit_action = new SimpleAction ("quit", null);
-        quit_action.activate.connect (quit);
+        // Close the windows rather than quitting outright, so each can ask about unsaved changes.
+        quit_action.activate.connect (() => {
+            foreach (var window in get_windows ()) {
+                window.close ();
+            }
+        });
         add_action (quit_action);
         set_accels_for_action ("app.quit", { "<Control>q" });
         set_accels_for_action ("win.open", { "<Control>o" });
+        set_accels_for_action ("win.save", { "<Control>s" });
+        set_accels_for_action ("win.save-as", { "<Control><Shift>s" });
         set_accels_for_action ("win.zoom-in", { "<Control>plus", "<Control>equal", "<Control>KP_Add" });
         set_accels_for_action ("win.zoom-out", { "<Control>minus", "<Control>KP_Subtract" });
         set_accels_for_action ("win.zoom-reset", { "<Control>0", "<Control>KP_0" });

@@ -13,6 +13,15 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
     private string document_name = "";
     private Gtk.Button undo_button;
     private Gtk.Button redo_button;
+    private Gtk.Button save_button;
+    private SimpleAction save_action;
+    private SimpleAction save_as_action;
+    private SimpleAction export_action;
+    private bool close_confirmed = false;
+    private bool busy_saving = false;
+
+    /** Extensions the engine can write. Anything else (a legacy .doc, say) is saved under a new name. */
+    private const string[] WRITABLE = { "docx", "docm", "dotx", "dotm", "odt", "ott", "rtf", "md", "markdown", "txt", "html", "htm" };
 
     public MainWindow (Gtk.Application app) {
         Object (application: app, title: _("Quill"));
@@ -45,6 +54,21 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             sensitive = false
         };
         redo_button.clicked.connect (() => document_view.redo ());
+        save_button = new Gtk.Button.from_icon_name ("document-save") {
+            tooltip_text = Granite.markup_accel_tooltip ({ "<Control>s" }, _("Save")),
+            action_name = "win.save"
+        };
+
+        var menu = new Menu ();
+        menu.append (_("Save As…"), "win.save-as");
+        menu.append (_("Export as PDF…"), "win.export-pdf");
+        var menu_button = new Gtk.MenuButton () {
+            icon_name = "open-menu",
+            menu_model = menu,
+            tooltip_text = _("Menu"),
+            primary = true
+        };
+
         var find_button = new Gtk.Button.from_icon_name ("edit-find-symbolic") {
             tooltip_text = Granite.markup_accel_tooltip ({ "<Control>f" }, _("Find…"))
         };
@@ -58,8 +82,10 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         };
         header.add_css_class (Granite.STYLE_CLASS_FLAT);
         header.pack_start (open_button);
+        header.pack_start (save_button);
         header.pack_start (undo_button);
         header.pack_start (redo_button);
+        header.pack_end (menu_button);
         header.pack_end (find_button);
         set_titlebar (header);
 
@@ -90,6 +116,10 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         child = toast_overlay;
 
         close_request.connect (() => {
+            if (!close_confirmed && has_unsaved_changes ()) {
+                confirm_close.begin ();
+                return true;
+            }
             Application.settings.set_boolean ("window-maximized", maximized);
             if (!maximized) {
                 Application.settings.set_int ("window-width", default_width);
@@ -115,6 +145,21 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         var zoom_fit = new SimpleAction ("zoom-fit-width", null);
         zoom_fit.activate.connect (() => document_view.zoom_fit_width ());
         add_action (zoom_fit);
+
+        save_action = new SimpleAction ("save", null);
+        save_action.activate.connect (() => save.begin ());
+        add_action (save_action);
+
+        save_as_action = new SimpleAction ("save-as", null);
+        save_as_action.activate.connect (() => save_as.begin ());
+        add_action (save_as_action);
+
+        export_action = new SimpleAction ("export-pdf", null);
+        export_action.activate.connect (() => export_pdf.begin ());
+        add_action (export_action);
+        save_action.set_enabled (false);
+        save_as_action.set_enabled (false);
+        export_action.set_enabled (false);
 
         var open = new SimpleAction ("open", null);
         open.activate.connect (on_open);
@@ -163,6 +208,24 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
     }
 
     public void open_file (File file) {
+        open_checked.begin (file);
+    }
+
+    /** Opens `file`, first offering to save changes to the document being replaced. */
+    private async void open_checked (File file) {
+        if (opening) {
+            return;
+        }
+        if (has_unsaved_changes ()) {
+            var choice = yield ask_unsaved (_("Save changes before opening another document?"));
+            if (choice == UnsavedChoice.CANCEL || (choice == UnsavedChoice.SAVE && !(yield save ()))) {
+                return;
+            }
+        }
+        start_open (file);
+    }
+
+    private void start_open (File file) {
         var path = file.get_path ();
         var name = file.get_basename () ?? "";
         if (path == null) {
@@ -205,6 +268,9 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             state != null && state.undo_label != null ? _("Undo %s").printf (state.undo_label) : _("Undo"));
         redo_button.tooltip_markup = Granite.markup_accel_tooltip ({ "<Control><Shift>z" },
             state != null && state.redo_label != null ? _("Redo %s").printf (state.redo_label) : _("Redo"));
+        save_action.set_enabled (state != null);
+        save_as_action.set_enabled (state != null);
+        export_action.set_enabled (state != null);
         update_title ();
     }
 
@@ -217,6 +283,171 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         var text = state != null && state.dirty ? "• " + document_name : document_name;
         title_label.label = text;
         title = text;
+    }
+
+    // --- Saving ----------------------------------------------------------------------------
+
+    private enum UnsavedChoice {
+        CANCEL,
+        DISCARD,
+        SAVE
+    }
+
+    /** Closes without asking about unsaved changes (tests, and after the user chose Discard). */
+    public void force_close () {
+        close_confirmed = true;
+        close ();
+    }
+
+    public bool has_unsaved_changes () {
+        var state = document_view.edit_state;
+        return state != null && state.dirty;
+    }
+
+    private async UnsavedChoice ask_unsaved (string message) {
+        var dialog = new Gtk.AlertDialog ("%s", message);
+        dialog.detail = _("If you don’t save, your changes will be lost.");
+        dialog.buttons = { _("Cancel"), _("Discard Changes"), _("Save") };
+        dialog.cancel_button = 0;
+        dialog.default_button = 2;
+        try {
+            var index = yield dialog.choose (this, null);
+            return (UnsavedChoice) index;
+        } catch (Error e) {
+            return UnsavedChoice.CANCEL;
+        }
+    }
+
+    private async void confirm_close () {
+        var name = document_name != "" ? document_name : _("this document");
+        var choice = yield ask_unsaved (_("Save changes to “%s” before closing?").printf (name));
+        if (choice == UnsavedChoice.CANCEL || (choice == UnsavedChoice.SAVE && !(yield save ()))) {
+            return;
+        }
+        close_confirmed = true;
+        close ();
+    }
+
+    private static bool is_writable_path (string path) {
+        var dot = path.last_index_of_char ('.');
+        if (dot < 0) {
+            return false;
+        }
+        var extension = path.substring (dot + 1).down ();
+        foreach (var known in WRITABLE) {
+            if (known == extension) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Saves the document. Returns true if its changes are now on disk. */
+    public async bool save () {
+        var state = document_view.edit_state;
+        if (state == null || busy_saving) {
+            return false;
+        }
+        if (state.path == null || !is_writable_path (state.path)) {
+            return yield save_as ();
+        }
+        busy_saving = true;
+        var result = yield document_view.save_in_place ();
+        busy_saving = false;
+        if (!result.ok) {
+            show_save_error (document_name, result.error);
+            return false;
+        }
+        return true;
+    }
+
+    /** Asks where to save, then saves there. Returns true on success. */
+    public async bool save_as () {
+        if (document_view.edit_state == null || busy_saving) {
+            return false;
+        }
+        var path = yield choose_file (_("Save As"), suggested_name ("docx"), true);
+        if (path == null) {
+            return false;
+        }
+        return yield save_as_path (path);
+    }
+
+    public async bool save_as_path (string path) {
+        busy_saving = true;
+        var result = yield document_view.save_as (path);
+        busy_saving = false;
+        if (!result.ok) {
+            show_save_error (Path.get_basename (path), result.error);
+            return false;
+        }
+        document_name = Path.get_basename (path);
+        update_title ();
+        return true;
+    }
+
+    public async bool export_pdf () {
+        if (document_view.edit_state == null) {
+            return false;
+        }
+        var path = yield choose_file (_("Export as PDF"), suggested_name ("pdf"), false);
+        if (path == null) {
+            return false;
+        }
+        return yield export_pdf_to (path);
+    }
+
+    public async bool export_pdf_to (string path) {
+        var result = yield document_view.export_pdf (path);
+        if (!result.ok) {
+            toast_overlay.add_toast (new Adw.Toast (_("Couldn’t export “%s”").printf (Path.get_basename (path))));
+            message ("Export failed: %s", result.error ?? "unknown error");
+            return false;
+        }
+        toast_overlay.add_toast (new Adw.Toast (_("Exported “%s”").printf (Path.get_basename (path))));
+        return true;
+    }
+
+    private string suggested_name (string extension) {
+        var name = document_name != "" ? document_name : _("Untitled");
+        var dot = name.last_index_of_char ('.');
+        var stem = dot > 0 ? name.substring (0, dot) : name;
+        return "%s.%s".printf (stem, extension);
+    }
+
+    private async string? choose_file (string title, string initial_name, bool document_formats) {
+        var dialog = new Gtk.FileDialog () {
+            title = title,
+            initial_name = initial_name
+        };
+        var state = document_view.edit_state;
+        if (state != null && state.path != null) {
+            dialog.initial_folder = File.new_for_path (state.path).get_parent ();
+        }
+        try {
+            var file = yield dialog.save (this, null);
+            var path = file.get_path ();
+            if (path == null) {
+                return null;
+            }
+            // A name with no extension the engine understands would not say what format to write.
+            if (document_formats && !is_writable_path (path)) {
+                path += ".docx";
+            } else if (!document_formats && !path.down ().has_suffix (".pdf")) {
+                path += ".pdf";
+            }
+            return path;
+        } catch (Error e) {
+            if (!(e is Gtk.DialogError.DISMISSED)) {
+                warning ("File dialog: %s", e.message);
+            }
+            return null;
+        }
+    }
+
+    private void show_save_error (string name, string? detail) {
+        toast_overlay.add_toast (new Adw.Toast (_("Couldn’t save “%s”").printf (name)));
+        message ("Save failed: %s", detail ?? "unknown error");
     }
 
     private void show_open_error (string name, string detail) {

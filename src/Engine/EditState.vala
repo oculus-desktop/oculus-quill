@@ -16,6 +16,8 @@ public class Quill.Engine.EditState : Object {
 
     public uint64 revision { get; private set; }
     public bool dirty { get; private set; }
+    /** The file the document is saved to, or null for a document that has none yet. */
+    public string? path { get; private set; }
     public int pages { get; private set; }
     public bool can_undo { get; private set; }
     public bool can_redo { get; private set; }
@@ -54,6 +56,7 @@ public class Quill.Engine.EditState : Object {
         var s = new EditState ();
         s.revision = (uint64) o.get_int_member_with_default ("rev", 0);
         s.dirty = o.get_boolean_member_with_default ("dirty", false);
+        s.path = string_member (o, "path");
         s.pages = (int) o.get_int_member_with_default ("pages", 0);
         s.can_undo = o.get_boolean_member_with_default ("can_undo", false);
         s.can_redo = o.get_boolean_member_with_default ("can_redo", false);

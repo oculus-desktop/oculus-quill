@@ -38,7 +38,7 @@ If you bump WordCraft, also update the `assets` symlink path in the manifest (it
 
 ## Status
 
-Milestone 4: editing. Quill opens DOCX, ODT, RTF, Markdown, HTML and plain text, and you can edit them. **Nothing is written to disk yet**: saving and export are milestone 5, so edits are lost when you close the window. The title shows a bullet once a document has been edited.
+Milestone 5: saving. Quill opens DOCX, ODT, RTF, Markdown, HTML and plain text, you can edit them, and save them again. The title shows a bullet while there are unsaved changes.
 
 - **Typing** goes through GTK's input method, so compose keys and dead keys work. The input method's in-progress text (preedit) is not shown yet: composed text appears when it is committed.
 - **Caret and selection** are drawn by the view on top of the page, so they move at once while the page re-renders behind them. Click to place the caret, drag to select, double-click for a word, triple-click for a paragraph, Shift+click or Shift+arrows to extend. The view follows the caret.
@@ -46,9 +46,12 @@ Milestone 4: editing. Quill opens DOCX, ODT, RTF, Markdown, HTML and plain text,
 - **Edit:** Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo (also in the header bar, with the name of what would be undone), Ctrl+X/C/V as plain text, Ctrl+A.
 - **Format:** bold, italic, underline and font size in the bar under the header (Ctrl+B/I/U). The buttons show the formatting of the selection or caret.
 - **Find:** Ctrl+F opens a find bar with a match count; Enter, Ctrl+G and the arrows move between matches.
+- **Save** (Ctrl+S, or the header button) writes to the document's own file; **Save As** (Ctrl+Shift+S, in the menu) picks a new name and the format follows the extension: `.docx`, `.odt`, `.rtf`, `.md`, `.txt`, `.html`. A name with no known extension gets `.docx`. **Export as PDF** (menu) writes a PDF and leaves the document and its file alone.
+- Closing the window, quitting, or opening another document with unsaved changes asks whether to save, discard or cancel. A failed save keeps your changes and says so.
+- Legacy `.doc` files open but cannot be written back, so Save on one asks for a new name. Saving to RTF, Markdown, plain text or HTML drops formatting those formats cannot hold; there is no warning for that yet.
 - Pages are added or removed as text reflows, and changed pages re-render while the old picture stays up until the new one arrives.
 
-Not yet: rich-text and image clipboard, font picker, lists, alignment, replace, spell checking, IME preedit display, screen-reader access to the text.
+Not yet: autosave and crash recovery, creating a new blank document, rich-text and image clipboard, font picker, lists, alignment, replace, spell checking, IME preedit display, screen-reader access to the text.
 
 ## Tests
 

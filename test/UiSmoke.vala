@@ -296,7 +296,121 @@ void test_editing () {
     assert (wait_until (() => view.current_page >= view.page_count - 2));
     spin (400);
     screenshot (win, "12-reflowed.png");
-    win.close ();
+    win.force_close ();
+}
+
+void test_saving () {
+    var fixture = Environment.get_variable ("QUILL_FIXTURE");
+    var dir = DirUtils.make_tmp ("quill-ui-save-XXXXXX");
+    var doc = Path.build_filename (dir, "ui-save.docx");
+    try {
+        uint8[] data;
+        FileUtils.get_data (fixture, out data);
+        FileUtils.set_data (doc, data);
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+
+    var app = shared_app ();
+    var win = new MainWindow (app);
+    win.default_width = 900;
+    win.default_height = 720;
+    app.add_window (win);
+    win.present ();
+    var view = win.document_view;
+    win.open_file (File.new_for_path (doc));
+    assert (wait_until (() => view.page_count == 5 && view.edit_state != null));
+    assert (win.title == "ui-save.docx");
+    assert (!win.has_unsaved_changes ());
+
+    var save = win.lookup_action ("save") as SimpleAction;
+    assert (save != null && save.enabled);
+
+    // --- edit, then Save: the file changes and the bullet goes ---------------------------------
+    var before = FileUtils.test (doc, FileTest.EXISTS);
+    assert (before);
+    var size_before = file_size (doc);
+    view.click_page_at (0, 150, 300);
+    assert (wait_until (() => view.edit_state.has_caret));
+    view.commit_text ("Saved by the UI test. ");
+    assert (wait_until (() => view.edit_state.dirty));
+    assert (win.has_unsaved_changes ());
+    assert (win.title.has_prefix ("• "));
+
+    bool done = false;
+    bool ok = false;
+    win.save.begin ((obj, res) => {
+        ok = win.save.end (res);
+        done = true;
+    });
+    assert (wait_until (() => done));
+    assert (ok);
+    assert (!view.edit_state.dirty);
+    assert (!win.has_unsaved_changes ());
+    assert (win.title == "ui-save.docx");
+    assert (file_size (doc) != size_before);
+    spin (200);
+    screenshot (win, "20-saved.png");
+
+    // --- Save As to another format: the document now belongs to that file ----------------------
+    view.commit_text ("More. ");
+    assert (wait_until (() => view.edit_state.dirty));
+    var odt = Path.build_filename (dir, "ui-saved-as.odt");
+    done = false;
+    win.save_as_path.begin (odt, (obj, res) => {
+        ok = win.save_as_path.end (res);
+        done = true;
+    });
+    assert (wait_until (() => done));
+    assert (ok);
+    assert (view.edit_state.path == odt);
+    assert (win.title == "ui-saved-as.odt");
+    assert (!win.has_unsaved_changes ());
+    assert (FileUtils.test (odt, FileTest.EXISTS));
+
+    // --- Export PDF: makes a PDF, changes nothing about the document ---------------------------
+    view.commit_text ("Unsaved. ");
+    assert (wait_until (() => view.edit_state.dirty));
+    var pdf = Path.build_filename (dir, "ui-export.pdf");
+    done = false;
+    win.export_pdf_to.begin (pdf, (obj, res) => {
+        ok = win.export_pdf_to.end (res);
+        done = true;
+    });
+    assert (wait_until (() => done));
+    assert (ok);
+    uint8[] head;
+    try {
+        FileUtils.get_data (pdf, out head);
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+    assert (head.length > 1000 && head[0] == '%' && head[1] == 'P' && head[2] == 'D' && head[3] == 'F');
+    assert (view.edit_state.path == odt);
+    assert (win.has_unsaved_changes ());
+
+    // --- a failed save is reported and keeps the changes ------------------------------------------
+    done = false;
+    win.save_as_path.begin ("/nonexistent-dir/nope/x.docx", (obj, res) => {
+        ok = win.save_as_path.end (res);
+        done = true;
+    });
+    assert (wait_until (() => done));
+    assert (!ok);
+    assert (win.has_unsaved_changes ());
+    assert (view.edit_state.path == odt);
+
+    // Discard the unsaved edit so closing does not ask.
+    win.force_close ();
+    DirUtils.remove (dir); // best effort: leaves files; the temp dir is per-run
+}
+
+int64 file_size (string path) {
+    try {
+        return File.new_for_path (path).query_info ("standard::size", FileQueryInfoFlags.NONE).get_size ();
+    } catch (Error e) {
+        return -1;
+    }
 }
 
 int main (string[] args) {
@@ -322,5 +436,6 @@ int main (string[] args) {
     Test.init (ref args);
     Test.add_func ("/ui/open-zoom-scroll", test_open_zoom_scroll);
     Test.add_func ("/ui/editing", test_editing);
+    Test.add_func ("/ui/saving", test_saving);
     return Test.run ();
 }

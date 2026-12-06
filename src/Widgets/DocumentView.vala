@@ -718,9 +718,34 @@ public class Quill.DocumentView : Gtk.Box {
     }
 
     private static string json_text (string text) {
+        return json_string ("text", text);
+    }
+
+    private static string json_string (string name, string value, bool copy = false) {
         var b = new Json.Builder ();
-        b.begin_object ().set_member_name ("text").add_string_value (text).end_object ();
+        b.begin_object ().set_member_name (name).add_string_value (value);
+        if (copy) {
+            b.set_member_name ("copy").add_boolean_value (true);
+        }
+        b.end_object ();
         return Json.to_string (b.get_root (), false);
+    }
+
+    // --- Saving ------------------------------------------------------------------------------
+
+    /** Saves to the document's own file. */
+    public async Engine.Session.ExecResult save_in_place () {
+        return yield run ("file.save", null, false);
+    }
+
+    /** Saves under a new name; the document then belongs to that file. Format follows the extension. */
+    public async Engine.Session.ExecResult save_as (string path) {
+        return yield run ("file.saveAs", json_string ("path", path), false);
+    }
+
+    /** Writes a PDF of the document; the document and its file are unchanged. */
+    public async Engine.Session.ExecResult export_pdf (string path) {
+        return yield run ("file.exportPdf", json_string ("path", path), false);
     }
 
     // --- Find ------------------------------------------------------------------------------

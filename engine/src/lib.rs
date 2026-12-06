@@ -323,6 +323,7 @@ fn state_json(s: &mut Session) -> Value {
         "selection": selection,
         "has_selection": !collapsed,
         "format": format,
+        "path": s.path,
     })
 }
 
