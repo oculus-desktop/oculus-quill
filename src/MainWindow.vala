@@ -407,6 +407,21 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         var figures = new SimpleAction ("table-of-figures", null);
         figures.activate.connect (() => document_view.run.begin ("references.tableOfFigures", "{\"label\":\"Figure\"}"));
         add_action (figures);
+        var restrict_action = new SimpleAction ("restrict-editing", null);
+        restrict_action.activate.connect (() => ReviewDialogs.restrict_editing (document_view, this));
+        add_action (restrict_action);
+        var compare_action = new SimpleAction ("compare", null);
+        compare_action.activate.connect (() => ReviewDialogs.compare.begin (document_view, this, false));
+        add_action (compare_action);
+        var combine_action = new SimpleAction ("combine", null);
+        combine_action.activate.connect (() => ReviewDialogs.compare.begin (document_view, this, true));
+        add_action (combine_action);
+        var accessibility_action = new SimpleAction ("check-accessibility", null);
+        accessibility_action.activate.connect (() => ReviewDialogs.accessibility.begin (document_view, this));
+        add_action (accessibility_action);
+        var inspect_action = new SimpleAction ("inspect-document", null);
+        inspect_action.activate.connect (() => ReviewDialogs.inspect.begin (document_view, this));
+        add_action (inspect_action);
         var footnote = new SimpleAction ("insert-footnote", null);
         footnote.activate.connect (() => InsertDialogs.note (document_view, this, false));
         add_action (footnote);
@@ -609,6 +624,11 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         review.append (_("Next Comment"), "win.next-comment");
         review.append (_("Previous Comment"), "win.previous-comment");
         review.append (_("Check Spelling as You Type"), "win.check-spelling");
+        review.append (_("Compare Documents…"), "win.compare");
+        review.append (_("Combine Documents…"), "win.combine");
+        review.append (_("Restrict Editing…"), "win.restrict-editing");
+        review.append (_("Check Accessibility…"), "win.check-accessibility");
+        review.append (_("Inspect Document…"), "win.inspect-document");
         review_section.append_submenu (_("Review"), review);
         menu.append_section (null, review_section);
 

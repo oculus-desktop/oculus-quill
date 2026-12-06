@@ -6,6 +6,7 @@ src/Recovery.vala
 src/Widgets/FormatBar.vala
 src/Widgets/PageDialogs.vala
 src/Widgets/DesignDialog.vala
+src/Widgets/ReviewDialogs.vala
 src/Widgets/NavigationPane.vala
 src/Widgets/InsertDialogs.vala
 data/com.oculusdesktop.quill.desktop.in

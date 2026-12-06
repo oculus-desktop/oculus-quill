@@ -774,3 +774,31 @@ fn citations_bibliography_index_and_cross_references() {
     eprintln!("XREF {targets}");
     s.ok("references.tableOfFigures", json!({ "label": "Figure" }));
 }
+
+#[test]
+fn protect_compare_inspect_and_accessibility_check() {
+    let s = Session::sample();
+    let acc = s.ok("file.accessibility", json!({}));
+    eprintln!("ACC {}", acc.to_string().chars().take(500).collect::<String>());
+    assert!(acc["issues"].is_array());
+    let found = s.ok("file.inspect", json!({}));
+    eprintln!("INSPECT {}", found.to_string().chars().take(400).collect::<String>());
+    s.ok("review.newComment", json!({"text": "hi"}));
+    let removed = s.ok("file.inspect", json!({ "remove": ["comments", "properties"] }));
+    eprintln!("REMOVED {}", removed.to_string().chars().take(300).collect::<String>());
+    assert!(s.ok("review.comments", json!({})).as_array().unwrap().is_empty());
+
+    s.ok("review.restrict", json!({ "mode": "readOnly", "password": "pw" }));
+    assert!(s.run("text.insert", json!({ "text": "x" })).is_err(), "a read-only document refuses edits");
+    assert!(s.run("review.restrict", json!({ "stop": true, "password": "wrong" })).is_err());
+    s.ok("review.restrict", json!({ "stop": true, "password": "pw" }));
+    s.type_text("typing works again");
+
+    let dir = std::env::temp_dir().join(format!("quill-compare-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let revised = dir.join("revised.docx");
+    s.ok("file.saveAs", json!({ "path": revised.to_str().unwrap(), "copy": true }));
+    s.type_text(" and more");
+    s.ok("review.compare", json!({ "path": revised.to_str().unwrap(), "author": "Reviewer" }));
+    let _ = std::fs::remove_dir_all(dir);
+}
