@@ -12,8 +12,20 @@ Document engine used through `engine/`. Licensed under **MIT OR Apache-2.0** at 
   bundled Source Sans 3, Source Serif 4, Inter and JetBrains Mono fonts). Ship that directory with every build.
 - The ArtCraft name, wordmark and logos are trademarks of the ArtCraft Team and are **not** used by Quill.
 
-Not yet done: an audit of the full transitive Rust dependency licences (for example with `cargo-license` or
-`cargo-deny`) before the first public release.
+## Rust dependency licences
+
+`tools/license-audit.py` lists the licence of every crate linked into the engine (358 at the pinned WordCraft
+commit) and flags any that has no licence field, is copyleft, or has no permissive alternative in its SPDX expression.
+`--check` exits non-zero on anything flagged that is not named in `tools/license-allow.txt`, and runs as a meson test.
+
+Result at the pinned commit: **nothing flagged.** Every crate offers MIT, Apache-2.0, BSD, ISC, Zlib, Unicode-3.0,
+0BSD, CC0, BSL-1.0, CDLA-Permissive-2.0 or IJG terms. Two crates are dual licensed with an LGPL-2.1-or-later option
+(`MIT OR Apache-2.0 OR LGPL-2.1-or-later`); Quill takes them under MIT or Apache-2.0. Run the audit again whenever
+`engine/Cargo.lock` changes.
+
+What the audit does **not** cover: the licence field is what each crate declares, not what a lawyer has verified;
+non-Rust files bundled by WordCraft (the fonts, under the SIL OFL, are covered by the notices in
+`third-party/wordcraft/`); and the licences of the system libraries the Flatpak runtime provides.
 
 ## Bumping WordCraft
 

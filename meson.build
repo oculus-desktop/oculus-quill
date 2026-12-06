@@ -64,6 +64,14 @@ subdir('data')
 subdir('po')
 subdir('test')
 
+# Licences of every Rust crate the engine links (needs cargo and the crate sources; skipped without python3).
+python = find_program('python3', required: false)
+if python.found()
+    test('license-audit', python,
+        args: [meson.project_source_root() / 'tools' / 'license-audit.py', '--check'],
+        timeout: 180)
+endif
+
 gnome.post_install(glib_compile_schemas: true)
 
 # Upstream (WordCraft) licence texts and notices must travel with the binary.

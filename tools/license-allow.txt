@@ -1,0 +1,2 @@
+# Crates the licence audit would flag but that were checked by hand. One per line: "<crate> <reason>".
+# (none at the pinned WordCraft commit)
