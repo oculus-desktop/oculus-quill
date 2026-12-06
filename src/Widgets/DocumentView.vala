@@ -210,8 +210,16 @@ public class Quill.DocumentView : Gtk.Box {
             content_stack.visible_child_name = "loading";
         }
 
-        var result = yield session.open (path);
+        return adopt (yield session.open (path));
+    }
 
+    /** Starts a new untitled document (see Engine.Session.new_document). Null on success. */
+    public async string? new_document (string? template = null) {
+        opening = true;
+        return adopt (yield session.new_document (template));
+    }
+
+    private string? adopt (Engine.Session.OpenResult result) {
         opening = false;
         content_stack.visible_child_name = "pages";
 

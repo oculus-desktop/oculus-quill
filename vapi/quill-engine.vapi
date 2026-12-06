@@ -28,6 +28,7 @@ namespace QuillEngine {
         [CCode (cname = "qe_session_new")]
         public Session ();
         public int open (string path);
+        public int new_document (string? template_name);
         public unowned string? error ();
         [CCode (cname = "qe_session_path")]
         public string? get_path ();

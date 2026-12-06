@@ -39,6 +39,11 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
 
         add_zoom_actions ();
 
+        var new_button = new Gtk.Button.from_icon_name ("document-new") {
+            tooltip_text = Granite.markup_accel_tooltip ({ "<Control>n" }, _("New Document")),
+            action_name = "win.new"
+        };
+
         var open_button = new Gtk.Button.from_icon_name ("document-open") {
             tooltip_text = Granite.markup_accel_tooltip ({ "<Control>o" }, _("Open…"))
         };
@@ -84,6 +89,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             title_widget = title_label
         };
         header.add_css_class (Granite.STYLE_CLASS_FLAT);
+        header.pack_start (new_button);
         header.pack_start (open_button);
         header.pack_start (save_button);
         header.pack_start (undo_button);
@@ -93,9 +99,15 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         set_titlebar (header);
 
         var welcome = new Granite.Placeholder (_("Write Something")) {
-            description = _("Open a document to read it here. Quill opens DOCX, ODT, RTF, Markdown and plain text."),
+            description = _("Start a new document or open an existing one. Quill works with DOCX, ODT, RTF, Markdown and plain text."),
             icon = new ThemedIcon ("com.oculusdesktop.quill")
         };
+        var welcome_new = welcome.append_button (
+            new ThemedIcon ("document-new"),
+            _("New Document"),
+            _("Start with a blank page")
+        );
+        welcome_new.clicked.connect (on_new);
         var welcome_open = welcome.append_button (
             new ThemedIcon ("document-open"),
             _("Open a Document"),
@@ -172,6 +184,10 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         open.activate.connect (on_open);
         add_action (open);
 
+        var new_action = new SimpleAction ("new", null);
+        new_action.activate.connect (on_new);
+        add_action (new_action);
+
         // Zoom is meaningless until a document is showing.
         var has_pages = false;
         document_view.state_changed.connect (() => {
@@ -188,6 +204,40 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         zoom_out.set_enabled (false);
         zoom_reset.set_enabled (false);
         zoom_fit.set_enabled (false);
+    }
+
+    /** One document per window: a window that already has one opens the new document in another. */
+    private void on_new () {
+        if (document_view.page_count == 0 && !opening) {
+            start_new ();
+            return;
+        }
+        var window = new MainWindow (application);
+        window.start_new ();
+        window.present ();
+    }
+
+    /** Starts an untitled document in this window (null template: blank). */
+    public void start_new (string? template = null) {
+        if (opening) {
+            return;
+        }
+        opening = true;
+        stack.visible_child_name = "document";
+        document_view.new_document.begin (template, (obj, res) => {
+            var error = document_view.new_document.end (res);
+            opening = false;
+            if (error != null) {
+                if (document_view.page_count == 0) {
+                    stack.visible_child_name = "welcome";
+                }
+                toast_overlay.add_toast (new Adw.Toast (_("Couldn’t create a new document")));
+                message ("New document failed: %s", error);
+                return;
+            }
+            document_name = _("Untitled Document");
+            update_title ();
+        });
     }
 
     private void on_open () {

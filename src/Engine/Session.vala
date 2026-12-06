@@ -115,6 +115,32 @@ public class Quill.Engine.Session : Object {
     }
 
     /**
+     * Replaces the document with a new untitled one. `template` is null for a blank page, or one of
+     * "sample", "letter", "resume", "report".
+     */
+    public async OpenResult new_document (string? template = null) {
+        var result = new OpenResult ();
+        SourceFunc resume = new_document.callback;
+
+        submit ((handle) => {
+            var status = handle.new_document (template);
+            if (status == QuillEngine.Status.OK) {
+                result.ok = true;
+                result.sizes = read_sizes (handle);
+                known_pages = result.sizes.length;
+                result.state = EditState.parse (handle.get_state () ?? "");
+            } else {
+                result.ok = false;
+                result.error = handle.error ();
+            }
+            Idle.add ((owned) resume);
+        });
+
+        yield;
+        return result;
+    }
+
+    /**
      * Renders a page. `scale` is device pixels per CSS pixel at 100% (zoom times display scale).
      * Returns null if cancelled before the worker reached it, or on error.
      */

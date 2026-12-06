@@ -36,6 +36,7 @@ public class Quill.Application : Gtk.Application {
         });
         add_action (quit_action);
         set_accels_for_action ("app.quit", { "<Control>q" });
+        set_accels_for_action ("win.new", { "<Control>n" });
         set_accels_for_action ("win.open", { "<Control>o" });
         set_accels_for_action ("win.save", { "<Control>s" });
         set_accels_for_action ("win.save-as", { "<Control><Shift>s" });

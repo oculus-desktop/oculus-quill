@@ -19,6 +19,9 @@ const char *qe_version (void);
 QeSession  *qe_session_new (void);
 void        qe_session_free (QeSession *session);
 int         qe_session_open (QeSession *session, const char *path);
+/* Replaces the document with a new untitled one. template: NULL/"blank", "sample", "letter",
+ * "resume" or "report". Returns QE_EINVAL for an unknown template. */
+int         qe_session_new_document (QeSession *session, const char *template_name);
 const char *qe_session_error (const QeSession *session);   /* owned by session */
 char       *qe_session_path (const QeSession *session);    /* free with qe_string_free */
 int         qe_session_page_count (QeSession *session);    /* -1 on error */

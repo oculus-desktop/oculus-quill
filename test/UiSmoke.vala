@@ -405,6 +405,64 @@ void test_saving () {
     DirUtils.remove (dir); // best effort: leaves files; the temp dir is per-run
 }
 
+void test_new_document () {
+    var dir = DirUtils.make_tmp ("quill-ui-new-XXXXXX");
+    var app = shared_app ();
+    var win = new MainWindow (app);
+    win.default_width = 900;
+    win.default_height = 720;
+    app.add_window (win);
+    win.present ();
+    var view = win.document_view;
+
+    // An empty window takes the new document itself, and it starts untitled and clean.
+    var new_action = win.lookup_action ("new") as SimpleAction;
+    assert (new_action != null && new_action.enabled);
+    new_action.activate (null);
+    assert (wait_until (() => view.page_count >= 1 && view.edit_state != null));
+    assert (win.title == "Untitled Document");
+    assert (view.edit_state.path == null);
+    assert (!win.has_unsaved_changes ());
+    var windows_before = app.get_windows ().length ();
+
+    // Typing makes it dirty; Save has no file to write to, so it goes through Save As.
+    view.click_page_at (0, 100, 100);
+    assert (wait_until (() => view.edit_state.has_caret));
+    view.commit_text ("A brand new document. ");
+    assert (wait_until (() => view.edit_state.dirty));
+    assert (win.has_unsaved_changes ());
+    assert (win.title.has_prefix ("• "));
+
+    var path = Path.build_filename (dir, "new-doc.docx");
+    bool done = false;
+    bool ok = false;
+    win.save_as_path.begin (path, (obj, res) => {
+        ok = win.save_as_path.end (res);
+        done = true;
+    });
+    assert (wait_until (() => done));
+    assert (ok);
+    assert (view.edit_state.path == path);
+    assert (win.title == "new-doc.docx");
+    assert (FileUtils.test (path, FileTest.EXISTS));
+
+    // A window that already has a document opens the next one in a new window.
+    new_action.activate (null);
+    assert (wait_until (() => app.get_windows ().length () == windows_before + 1));
+    MainWindow? other = null;
+    foreach (var w in app.get_windows ()) {
+        if (w != win) {
+            other = w as MainWindow;
+        }
+    }
+    assert (other != null);
+    assert (wait_until (() => other.title == "Untitled Document"));
+    assert (win.title == "new-doc.docx");
+
+    other.force_close ();
+    win.force_close ();
+}
+
 int64 file_size (string path) {
     try {
         return File.new_for_path (path).query_info ("standard::size", FileQueryInfoFlags.NONE).get_size ();
@@ -483,6 +541,7 @@ int main (string[] args) {
     Test.add_func ("/ui/open-zoom-scroll", test_open_zoom_scroll);
     Test.add_func ("/ui/editing", test_editing);
     Test.add_func ("/ui/saving", test_saving);
+    Test.add_func ("/ui/new-document", test_new_document);
     Test.add_func ("/ui/about", test_about);
     Test.add_func ("/ui/store-screenshots", test_store_screenshots);
     return Test.run ();

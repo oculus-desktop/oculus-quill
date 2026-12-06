@@ -124,6 +124,52 @@ pub unsafe extern "C" fn qe_session_open(session: *mut QeSession, path: *const c
     }
 }
 
+/// Replaces the session's document with a new untitled one. `template` is NULL or "blank" for an
+/// empty document, or one of "sample", "letter", "resume", "report". The path is cleared, so the
+/// document must be saved with a name before `file.save` works.
+///
+/// # Safety
+/// `session` must be valid and `template` NULL or a NUL-terminated string.
+#[no_mangle]
+pub unsafe extern "C" fn qe_session_new_document(session: *mut QeSession, template: *const c_char) -> i32 {
+    let Some(q) = session.as_mut() else { return QE_EINVAL };
+    let name = if template.is_null() {
+        "blank"
+    } else {
+        match CStr::from_ptr(template).to_str() {
+            Ok(n) => n,
+            Err(_) => {
+                q.set_error("template is not valid UTF-8");
+                return QE_EINVAL;
+            }
+        }
+    };
+    q.error = None;
+    let result = catch_unwind(AssertUnwindSafe(|| match name {
+        "blank" | "" => Some(q.session.blank_document()),
+        "sample" => Some(wordcraft_engine::sample::sample_document()),
+        "letter" => Some(wordcraft_engine::sample::letter()),
+        "resume" => Some(wordcraft_engine::sample::resume()),
+        "report" => Some(wordcraft_engine::sample::report()),
+        _ => None,
+    }));
+    match result {
+        Ok(Some(doc)) => {
+            q.session = new_session(doc);
+            q.path = None;
+            QE_OK
+        }
+        Ok(None) => {
+            q.set_error(format!("unknown template: {name}"));
+            QE_EINVAL
+        }
+        Err(p) => {
+            q.set_error(panic_message(&p));
+            QE_EPANIC
+        }
+    }
+}
+
 /// The last error message, or NULL. Owned by the session; valid until the next call on it.
 ///
 /// # Safety
@@ -423,6 +469,22 @@ mod tests {
             assert_eq!(qe_session_open(s, c"/nonexistent/nope.docx".as_ptr()), QE_EENGINE);
             assert!(!qe_session_error(s).is_null());
             assert!(qe_session_page_count(s) >= 1);
+            qe_session_free(s);
+        }
+    }
+
+    #[test]
+    fn new_document_is_untitled_and_unknown_templates_are_refused() {
+        unsafe {
+            let s = qe_session_new();
+            assert_eq!(qe_session_open(s, c"/nonexistent/nope.docx".as_ptr()), QE_EENGINE);
+            for t in [std::ptr::null(), c"blank".as_ptr(), c"letter".as_ptr(), c"report".as_ptr()] {
+                assert_eq!(qe_session_new_document(s, t), QE_OK);
+                assert!(qe_session_path(s).is_null());
+                assert!(qe_session_page_count(s) >= 1);
+            }
+            assert_eq!(qe_session_new_document(s, c"nope".as_ptr()), QE_EINVAL);
+            assert!(!qe_session_error(s).is_null());
             qe_session_free(s);
         }
     }
