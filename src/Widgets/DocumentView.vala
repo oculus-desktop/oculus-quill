@@ -151,6 +151,10 @@ public class Quill.DocumentView : Gtk.Box {
     }
 
     public override void dispose () {
+        if (context_popover != null) {
+            context_popover.unparent ();
+            context_popover = null;
+        }
         if (blink_source != 0) {
             Source.remove (blink_source);
             blink_source = 0;
@@ -1187,6 +1191,11 @@ public class Quill.DocumentView : Gtk.Box {
         });
         pages_box.add_controller (click);
 
+        var context = new Gtk.GestureClick () { button = Gdk.BUTTON_SECONDARY };
+        context.pressed.connect ((n, x, y) => show_context_menu.begin (x, y));
+        pages_box.add_controller (context);
+        install_context_actions ();
+
         var drag = new Gtk.GestureDrag () { button = Gdk.BUTTON_PRIMARY };
         drag.drag_update.connect (on_drag_update);
         drag.drag_end.connect (() => {
@@ -1504,5 +1513,120 @@ public class Quill.DocumentView : Gtk.Box {
     /** Feeds a key through the same handler the key controller uses (tests). */
     public bool press_key (uint keyval, Gdk.ModifierType state = 0) {
         return on_key_pressed (keyval, 0, state);
+    }
+
+    // ---- Context menu: spelling suggestions and the edit commands -------------------------------
+
+    private Gtk.PopoverMenu? context_popover = null;
+    private string context_word = "";
+
+    private void install_context_actions () {
+        var group = new SimpleActionGroup ();
+        var suggest = new SimpleAction ("suggest", VariantType.STRING);
+        suggest.activate.connect ((p) => {
+            var b = new Json.Builder ();
+            b.begin_object ().set_member_name ("text").add_string_value (p.get_string ()).end_object ();
+            run.begin ("review.applySuggestion", Json.to_string (b.get_root (), false));
+        });
+        group.add_action (suggest);
+        var ignore = new SimpleAction ("ignore-all", null);
+        ignore.activate.connect (() => run.begin ("review.ignoreAll", spell_word_params (), false));
+        group.add_action (ignore);
+        var add = new SimpleAction ("add-word", null);
+        add.activate.connect (() => run.begin ("review.addToDictionary", spell_word_params (), false));
+        group.add_action (add);
+        var cut = new SimpleAction ("cut", null);
+        cut.activate.connect (() => this.cut ());
+        group.add_action (cut);
+        var copy = new SimpleAction ("copy", null);
+        copy.activate.connect (() => this.copy ());
+        group.add_action (copy);
+        var paste = new SimpleAction ("paste", null);
+        paste.activate.connect (() => this.paste ());
+        group.add_action (paste);
+        var paste_text = new SimpleAction ("paste-text", null);
+        paste_text.activate.connect (() => this.paste_as_text ());
+        group.add_action (paste_text);
+        var select = new SimpleAction ("select-all", null);
+        select.activate.connect (() => this.select_all ());
+        group.add_action (select);
+        pages_box.insert_action_group ("ctx", group);
+    }
+
+    private string spell_word_params () {
+        var b = new Json.Builder ();
+        b.begin_object ().set_member_name ("word").add_string_value (context_word).end_object ();
+        return Json.to_string (b.get_root (), false);
+    }
+
+    private async void show_context_menu (double x, double y) {
+        if (edit_state == null) {
+            return;
+        }
+        scrolled.grab_focus ();
+        int page;
+        double px, py;
+        if (!locate (x, y, out page, out px, out py)) {
+            return;
+        }
+        // A right-click inside the selection keeps it; elsewhere it moves the caret first.
+        if (!has_selection) {
+            yield run ("caret.set", point_params (page, px, py, false), false);
+        }
+
+        var menu = new Menu ();
+        context_word = "";
+        var spelling = yield run ("review.suggestions", null, false);
+        if (spelling.ok && spelling.result != null && spelling.result != "null") {
+            try {
+                var parser = new Json.Parser ();
+                parser.load_from_data (spelling.result);
+                var issue = parser.get_root ().get_object ();
+                context_word = issue.get_string_member_with_default ("text", "");
+                var suggestions = new Menu ();
+                var found = issue.has_member ("suggestions") ? issue.get_array_member ("suggestions") : null;
+                if (found != null) {
+                    foreach (var node in found.get_elements ()) {
+                        var item = new MenuItem (node.get_string (), null);
+                        item.set_action_and_target_value ("ctx.suggest", new Variant.string (node.get_string ()));
+                        suggestions.append_item (item);
+                    }
+                }
+                if (suggestions.get_n_items () == 0) {
+                    suggestions.append (_("No Suggestions"), "ctx.none");
+                }
+                menu.append_section (null, suggestions);
+                if (issue.get_string_member_with_default ("kind", "") == "spelling") {
+                    var words = new Menu ();
+                    words.append (_("Ignore All"), "ctx.ignore-all");
+                    words.append (_("Add to Dictionary"), "ctx.add-word");
+                    menu.append_section (null, words);
+                }
+            } catch (Error e) {
+                debug ("bad suggestions: %s", e.message);
+            }
+        }
+
+        var edit = new Menu ();
+        edit.append (_("Cut"), "ctx.cut");
+        edit.append (_("Copy"), "ctx.copy");
+        edit.append (_("Paste"), "ctx.paste");
+        edit.append (_("Paste as Plain Text"), "ctx.paste-text");
+        menu.append_section (null, edit);
+        var more = new Menu ();
+        more.append (_("Select All"), "ctx.select-all");
+        more.append (_("New Comment"), "win.new-comment");
+        menu.append_section (null, more);
+
+        if (context_popover != null) {
+            context_popover.unparent ();
+        }
+        context_popover = new Gtk.PopoverMenu.from_model (menu) {
+            has_arrow = false,
+            halign = Gtk.Align.START
+        };
+        context_popover.set_parent (pages_box);
+        context_popover.pointing_to = { (int) x, (int) y, 1, 1 };
+        context_popover.popup ();
     }
 }

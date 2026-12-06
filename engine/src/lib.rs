@@ -43,9 +43,14 @@ fn system_region() -> Region {
     Region::from_locale_vars(|name| std::env::var(name).ok(), || None)
 }
 
+/// Where the person's custom dictionary lives; set by the host through `quill.setUserDictionary`
+/// and applied to every session, so words added with Add to Dictionary persist.
+static USER_DICTIONARY: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
+
 fn new_session(doc: wordcraft_engine::doc::Document) -> Session {
     let mut s = Session::new(doc);
     s.system_region = system_region();
+    s.user_dict_path = USER_DICTIONARY.lock().ok().and_then(|g| g.clone());
     s
 }
 
@@ -291,6 +296,24 @@ pub unsafe extern "C" fn qe_session_run(session: *mut QeSession, command: *const
     // Quill's own command: move the caret to a top-level body block (a heading from `link.targets`).
     // `edit.goto` counts every paragraph, table cells included, so the block index is translated.
     let goto_block = (command == "quill.gotoBlock").then(|| params.get("block").and_then(Value::as_u64)).flatten();
+    if command == "quill.setUserDictionary" {
+        let Some(path) = params.get("path").and_then(Value::as_str).map(std::path::PathBuf::from) else {
+            q.set_error("setUserDictionary needs a path");
+            return QE_EINVAL;
+        };
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if path.exists() {
+            let _ = wordcraft_engine::custom_dict::load_custom_dictionary(&path);
+        }
+        if let Ok(mut g) = USER_DICTIONARY.lock() {
+            *g = Some(path.clone());
+        }
+        q.session.user_dict_path = Some(path);
+        q.result = CString::new("{}").ok();
+        return QE_OK;
+    }
     let (command, params) = match goto_block {
         Some(block) => {
             let n = q

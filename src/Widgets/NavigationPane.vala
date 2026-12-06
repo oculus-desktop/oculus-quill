@@ -9,6 +9,9 @@ public class Quill.NavigationPane : Gtk.Box {
 
     private Gtk.ListBox list;
     private Gtk.Stack stack;
+    private Gtk.Stack modes;
+    private Gtk.ListBox comment_list;
+    private Gtk.Stack comment_stack;
     private uint64 listed_revision = uint64.MAX;
     private uint refresh_source = 0;
     private int64[] blocks = {};
@@ -30,7 +33,25 @@ public class Quill.NavigationPane : Gtk.Box {
         stack = new Gtk.Stack ();
         stack.add_named (new Gtk.ScrolledWindow () { child = list, vexpand = true, hscrollbar_policy = Gtk.PolicyType.NEVER }, "list");
         stack.add_named (empty, "empty");
-        append (stack);
+
+        comment_list = new Gtk.ListBox () { selection_mode = Gtk.SelectionMode.NONE };
+        comment_list.add_css_class ("boxed-list");
+        comment_list.margin_top = comment_list.margin_bottom = comment_list.margin_start = comment_list.margin_end = 6;
+        comment_list.update_property (Gtk.AccessibleProperty.LABEL, _("Comments"), -1);
+        var no_comments = new Granite.Placeholder (_("No Comments")) {
+            description = _("Select text and choose New Comment to add one.")
+        };
+        comment_stack = new Gtk.Stack ();
+        comment_stack.add_named (new Gtk.ScrolledWindow () { child = comment_list, vexpand = true, hscrollbar_policy = Gtk.PolicyType.NEVER }, "list");
+        comment_stack.add_named (no_comments, "empty");
+
+        modes = new Gtk.Stack ();
+        modes.add_titled (stack, "headings", _("Headings"));
+        modes.add_titled (comment_stack, "comments", _("Comments"));
+        modes.notify["visible-child-name"].connect (refresh_now);
+        var switcher = new Gtk.StackSwitcher () { stack = modes, halign = Gtk.Align.CENTER, margin_top = 6, margin_bottom = 6 };
+        append (switcher);
+        append (modes);
 
         view.edit_state_changed.connect (schedule_refresh);
     }
@@ -65,6 +86,10 @@ public class Quill.NavigationPane : Gtk.Box {
             return;
         }
         var revision = view.edit_state.revision;
+        if (modes.visible_child_name == "comments") {
+            yield refresh_comments (revision);
+            return;
+        }
         var result = yield view.session.execute ("link.targets", "{\"name\":\"\"}");
         if (!result.ok || result.result == null) {
             return;
@@ -131,5 +156,57 @@ public class Quill.NavigationPane : Gtk.Box {
             view.run.begin ("edit.goto", Json.to_string (b.get_root (), false));
         }
         view.grab_focus_canvas ();
+    }
+
+    private async void refresh_comments (uint64 revision) {
+        var result = yield view.session.execute ("review.comments", null);
+        if (!result.ok || result.result == null) {
+            return;
+        }
+        listed_revision = revision;
+        Json.Array items;
+        try {
+            var parser = new Json.Parser ();
+            parser.load_from_data (result.result);
+            items = parser.get_root ().get_array ();
+        } catch (Error e) {
+            return;
+        }
+        Gtk.Widget? row;
+        while ((row = comment_list.get_first_child ()) != null) {
+            comment_list.remove (row);
+        }
+        foreach (var node in items.get_elements ()) {
+            var c = node.get_object ();
+            var id = c.get_int_member_with_default ("id", 0);
+            var resolved = c.get_boolean_member_with_default ("resolved", false);
+            var entry = new Adw.ActionRow () {
+                title = Markup.escape_text (c.get_string_member_with_default ("author", "")),
+                subtitle = Markup.escape_text (c.get_string_member_with_default ("text", "")),
+                subtitle_lines = 0
+            };
+            if (resolved) {
+                entry.add_css_class ("dim-label");
+            }
+            var resolve = new Gtk.ToggleButton () {
+                icon_name = "object-select-symbolic",
+                active = resolved,
+                valign = Gtk.Align.CENTER,
+                tooltip_text = _("Resolve")
+            };
+            resolve.add_css_class ("flat");
+            resolve.toggled.connect (() => view.run.begin ("review.resolveComment",
+                "{\"id\":%lld,\"value\":%s}".printf (id, resolve.active ? "true" : "false"), false));
+            var remove = new Gtk.Button.from_icon_name ("edit-delete-symbolic") {
+                valign = Gtk.Align.CENTER,
+                tooltip_text = _("Delete Comment")
+            };
+            remove.add_css_class ("flat");
+            remove.clicked.connect (() => view.run.begin ("review.deleteComment", "{\"id\":%lld}".printf (id), false));
+            entry.add_suffix (resolve);
+            entry.add_suffix (remove);
+            comment_list.append (entry);
+        }
+        comment_stack.visible_child_name = items.get_length () > 0 ? "list" : "empty";
     }
 }

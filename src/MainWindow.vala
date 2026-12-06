@@ -39,6 +39,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
     construct {
         session = new Engine.Session ();
         document_view = new DocumentView (session);
+        document_view.run.begin ("quill.setUserDictionary", user_dictionary_params (), false);
 
         default_width = Application.settings.get_int ("window-width");
         default_height = Application.settings.get_int ("window-height");
@@ -304,6 +305,31 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             document_view.run.begin ("view.marks", "{\"value\":%s}".printf (value.get_boolean () ? "true" : "false"), false);
         });
         add_action (marks);
+        var track = new SimpleAction.stateful ("track-changes", null, new Variant.boolean (false));
+        track.change_state.connect ((value) => {
+            track.set_state (value);
+            document_view.run.begin ("review.trackChanges",
+                "{\"value\":%s}".printf (value.get_boolean () ? "true" : "false"), false);
+        });
+        add_action (track);
+        var proofing = new SimpleAction.stateful ("check-spelling", null, new Variant.boolean (true));
+        proofing.change_state.connect ((value) => {
+            proofing.set_state (value);
+            document_view.run.begin ("review.proofing",
+                "{\"value\":%s}".printf (value.get_boolean () ? "true" : "false"), false);
+        });
+        add_action (proofing);
+        add_review_action ("accept-change", "review.accept");
+        add_review_action ("reject-change", "review.reject");
+        add_review_action ("accept-all", "review.acceptAll");
+        add_review_action ("reject-all", "review.rejectAll");
+        add_review_action ("next-change", "review.nextChange");
+        add_review_action ("previous-change", "review.previousChange");
+        add_review_action ("next-comment", "review.nextComment");
+        add_review_action ("previous-comment", "review.previousComment");
+        var new_comment = new SimpleAction ("new-comment", null);
+        new_comment.activate.connect (show_new_comment);
+        add_action (new_comment);
         var goto_page = new SimpleAction ("goto-page", null);
         goto_page.activate.connect (show_goto_page);
         add_action (goto_page);
@@ -357,8 +383,41 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         zoom_fit.set_enabled (false);
     }
 
+    private static string user_dictionary_params () {
+        var b = new Json.Builder ();
+        b.begin_object ().set_member_name ("path").add_string_value (
+            Path.build_filename (Environment.get_user_data_dir (), "quill", "custom-dictionary.txt")).end_object ();
+        return Json.to_string (b.get_root (), false);
+    }
+
     private string display_name () {
         return document_name != "" ? document_name : _("Untitled Document");
+    }
+
+    private void add_review_action (string name, string engine_command) {
+        var action = new SimpleAction (name, null);
+        action.activate.connect (() => document_view.run.begin (engine_command, null, true));
+        add_action (action);
+    }
+
+    private void show_new_comment () {
+        var text = new Gtk.Entry () { placeholder_text = _("Comment"), activates_default = true };
+        text.update_property (Gtk.AccessibleProperty.LABEL, _("Comment"), -1);
+        var dialog = new Adw.AlertDialog (_("New Comment"), null) { extra_child = text };
+        dialog.add_response ("cancel", _("Cancel"));
+        dialog.add_response ("add", _("Add"));
+        dialog.set_response_appearance ("add", Adw.ResponseAppearance.SUGGESTED);
+        dialog.default_response = "add";
+        dialog.close_response = "cancel";
+        dialog.response.connect ((response) => {
+            if (response == "add" && text.text.strip () != "") {
+                var b = new Json.Builder ();
+                b.begin_object ().set_member_name ("text").add_string_value (text.text.strip ()).end_object ();
+                document_view.run.begin ("review.newComment", Json.to_string (b.get_root (), false), false);
+            }
+        });
+        dialog.present (this);
+        text.grab_focus ();
     }
 
     private void add_engine_action (string name, string engine_command) {
@@ -400,6 +459,22 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         view_section.append (_("Page Setup…"), "win.page-setup");
         view_section.append (_("Word Count"), "win.word-count");
         menu.append_section (null, view_section);
+
+        var review_section = new Menu ();
+        var review = new Menu ();
+        review.append (_("Track Changes"), "win.track-changes");
+        review.append (_("Accept Change"), "win.accept-change");
+        review.append (_("Reject Change"), "win.reject-change");
+        review.append (_("Accept All Changes"), "win.accept-all");
+        review.append (_("Reject All Changes"), "win.reject-all");
+        review.append (_("Next Change"), "win.next-change");
+        review.append (_("Previous Change"), "win.previous-change");
+        review.append (_("New Comment…"), "win.new-comment");
+        review.append (_("Next Comment"), "win.next-comment");
+        review.append (_("Previous Comment"), "win.previous-comment");
+        review.append (_("Check Spelling as You Type"), "win.check-spelling");
+        review_section.append_submenu (_("Review"), review);
+        menu.append_section (null, review_section);
 
         var file_section = new Menu ();
         file_section.append (_("Save As…"), "win.save-as");

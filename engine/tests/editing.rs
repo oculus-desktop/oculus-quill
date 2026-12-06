@@ -567,3 +567,42 @@ fn page_setup_navigation_and_word_count_commands() {
     let st = s.state();
     assert_eq!(st["paragraph"]["style"], "Heading1", "caret should be in the last heading: {st}");
 }
+
+#[test]
+fn review_spelling_dictionary_track_changes_and_comments() {
+    let s = Session::sample();
+    let dir = std::env::temp_dir().join(format!("quill-dict-{}", std::process::id()));
+    let dict = dir.join("custom.dic");
+    s.ok("quill.setUserDictionary", json!({ "path": dict.to_str().unwrap() }));
+    s.ok("select.all", json!({}));
+    s.type_text("Teh quikcly zorbleflux");
+    s.ok("caret.set", json!({ "page": 0, "x": 85.0, "y": 90.0 }));
+    let issues = s.ok("review.issues", json!({}));
+    eprintln!("ISSUES {issues}");
+    assert!(!issues.as_array().map_or(true, |a| a.is_empty()), "typos should be flagged");
+    let first = &issues[0];
+    assert_eq!(first["kind"], "spelling");
+    let word = first["text"].as_str().unwrap().to_string();
+    s.ok("review.addToDictionary", json!({ "word": word }));
+    let saved = std::fs::read_to_string(&dict).unwrap_or_default();
+    assert!(saved.to_lowercase().contains(&word.to_lowercase()), "dictionary persisted: {saved:?}");
+    let after = s.ok("review.issues", json!({}));
+    assert!(after.as_array().unwrap().len() < issues.as_array().unwrap().len());
+
+    assert_eq!(s.ok("review.trackChanges", json!({"value": true}))["value"], true);
+    s.type_text("X");
+    let changes = s.ok("review.changes", json!({}));
+    assert!(!changes.as_array().unwrap().is_empty(), "tracked: {changes}");
+    s.ok("review.acceptAll", json!({}));
+    assert!(s.ok("review.changes", json!({})).as_array().unwrap().is_empty());
+    s.ok("review.trackChanges", json!({"value": false}));
+
+    s.ok("select.all", json!({}));
+    let c = s.ok("review.newComment", json!({"text": "note"}));
+    let id = c["id"].as_u64().unwrap();
+    let list = s.ok("review.comments", json!({}));
+    assert_eq!(list[0]["text"], "note");
+    s.ok("review.deleteComment", json!({"id": id}));
+    assert!(s.ok("review.comments", json!({})).as_array().unwrap().is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+}
