@@ -90,6 +90,14 @@ public class Quill.Application : Gtk.Application {
         set_accels_for_action ("win.bold", { "<Control>b" });
         set_accels_for_action ("win.italic", { "<Control>i" });
         set_accels_for_action ("win.underline", { "<Control>u" });
+        set_accels_for_action ("win.align-left", { "<Control>l" });
+        set_accels_for_action ("win.align-center", { "<Control>e" });
+        set_accels_for_action ("win.align-right", { "<Control>r" });
+        set_accels_for_action ("win.align-justify", { "<Control>j" });
+        set_accels_for_action ("win.bullets", { "<Control><Shift>l" });
+        set_accels_for_action ("win.numbering", { "<Control><Shift>n" });
+        set_accels_for_action ("win.indent", { "<Control>m" });
+        set_accels_for_action ("win.outdent", { "<Control><Shift>m" });
         set_accels_for_action ("win.preferences", { "<Control>comma" });
         set_accels_for_action ("win.shortcuts", { "<Control>question", "<Control>F1" });
         set_accels_for_action ("win.open", { "<Control>o" });

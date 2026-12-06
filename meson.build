@@ -33,6 +33,7 @@ app_sources = files(
     'src/Engine/EditState.vala',
     'src/Engine/Session.vala',
     'src/Widgets/DocumentView.vala',
+    'src/Widgets/FormatBar.vala',
     'src/Widgets/PageWidget.vala',
     'src/Widgets/ViewMath.vala',
 )
@@ -45,7 +46,7 @@ app_deps = [
     dependency('json-glib-1.0'),
     dependency('granite-9'),
     dependency('gtk4', version: '>= 4.12'),
-    dependency('libadwaita-1', version: '>=1.4.0'),
+    dependency('libadwaita-1', version: '>=1.8.0'),
     engine_dep,
     meson.get_compiler('c').find_library('m'),
     meson.get_compiler('vala').find_library('quill-engine', dirs: join_paths(meson.project_source_root(), 'vapi'))

@@ -391,7 +391,14 @@ fn paragraph_state(s: &mut Session) -> Value {
     let path = serde_json::to_value(&s.sel.focus.path).unwrap_or_else(|_| json!([0]));
     let Ok(v) = s.run("document.paragraph", &json!({"path": path})) else { return Value::Null };
     let r = &v["resolved"];
+    // "bullet" or "number" for a list item, so the toolbar can tell the two list buttons apart.
+    let list_kind = r["numbering"]["num"].as_u64().filter(|n| *n != 0).map(|num| {
+        let level = r["numbering"]["level"].as_u64().unwrap_or(0) as u8;
+        let format = s.doc.numbering.level(num as u32, level).and_then(|l| serde_json::to_value(l).ok()).map(|l| l["format"].clone());
+        if format.as_ref().and_then(|f| f.as_str()) == Some("bullet") { "bullet" } else { "number" }
+    });
     json!({
+        "list_kind": list_kind,
         "align": r["align"].as_str().unwrap_or("left"),
         "indent_left": r["indentLeft"],
         "indent_right": r["indentRight"],
@@ -402,7 +409,7 @@ fn paragraph_state(s: &mut Session) -> Value {
         "outline_level": r["outlineLevel"],
         "list": r["numbering"].is_object() && r["numbering"]["num"].as_u64().unwrap_or(0) != 0,
         "list_level": r["numbering"]["level"],
-        "style": v["paragraph"]["style"],
+        "style": if r["style"].is_string() { r["style"].clone() } else { v["paragraph"]["props"]["style"].clone() },
     })
 }
 

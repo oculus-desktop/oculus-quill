@@ -339,6 +339,7 @@ fn state_reports_paragraph_list_colour_and_table_context() {
 
     s.ok("para.bullets", json!({}));
     assert_eq!(s.state()["paragraph"]["list"], json!(true));
+    assert_eq!(s.state()["paragraph"]["list_kind"], json!("bullet"));
     s.ok("para.bullets", json!({}));
     assert_eq!(s.state()["paragraph"]["list"], json!(false));
 
@@ -346,4 +347,85 @@ fn state_reports_paragraph_list_colour_and_table_context() {
     s.ok("format.color", json!({ "color": "FF0000" }));
     let colour = s.state()["format"]["color"].as_str().unwrap_or("").to_uppercase();
     assert!(colour.contains("FF0000"), "colour was {colour}");
+}
+
+/// Every command the formatting bar sends, with the parameters it sends, against a real document.
+#[test]
+fn formatting_bar_commands_work_and_show_up_in_state() {
+    let s = Session::sample();
+    s.ok("caret.set", json!({ "page": 0, "x": 150.0, "y": 300.0 }));
+    s.ok("select.paragraph", json!({}));
+
+    // Font family and size.
+    s.ok("format.font", json!({ "name": "Liberation Serif" }));
+    assert_eq!(s.state()["format"]["font"], json!("Liberation Serif"));
+    s.ok("format.size", json!({ "size": 18 }));
+    assert_eq!(s.state()["format"]["size"].as_f64(), Some(18.0));
+
+    // Colour and highlight.
+    s.ok("format.highlight", json!({ "color": "yellow" }));
+    assert!(!s.state()["format"]["highlight"].is_null(), "no highlight after choosing yellow");
+    s.ok("format.highlight", json!({ "color": "none" }));
+
+    // Strike, sub and superscript toggle like bold does.
+    let was = s.state()["format"]["strike"].as_bool().unwrap();
+    s.ok("format.strikethrough", json!({}));
+    assert_ne!(s.state()["format"]["strike"].as_bool().unwrap(), was);
+    s.ok("format.subscript", json!({}));
+    assert!(s.state()["format"]["subscript"].as_bool().unwrap());
+    s.ok("format.superscript", json!({}));
+    assert!(s.state()["format"]["superscript"].as_bool().unwrap());
+    assert!(!s.state()["format"]["subscript"].as_bool().unwrap());
+
+    // Clearing formatting resets the font size.
+    s.ok("format.clear", json!({}));
+    assert_ne!(s.state()["format"]["size"].as_f64(), Some(18.0));
+
+    // Change case.
+    s.ok("format.changeCase", json!({ "mode": "upper" }));
+
+    // Paragraph: alignment, indent, spacing, lists.
+    // (After selecting a paragraph the focus sits at the start of the next one, so put the caret back.)
+    s.ok("caret.set", json!({ "page": 0, "x": 150.0, "y": 300.0 }));
+    s.ok("para.justify", json!({}));
+    assert_eq!(s.state()["paragraph"]["align"], json!("justify"));
+
+    let before = s.state()["paragraph"]["indent_left"].as_f64().unwrap_or(0.0);
+    s.ok("para.indent", json!({}));
+    let after = s.state()["paragraph"]["indent_left"].as_f64().unwrap_or(0.0);
+    assert!(after > before, "indent {before} -> {after}");
+    s.ok("para.outdent", json!({}));
+    assert!((s.state()["paragraph"]["indent_left"].as_f64().unwrap_or(0.0) - before).abs() < 0.01);
+
+    s.ok("para.lineSpacing", json!({ "value": 1.5 }));
+    assert_eq!(s.state()["paragraph"]["line_spacing"]["value"].as_f64(), Some(1.5));
+
+    s.ok("para.numbering", json!({}));
+    assert_eq!(s.state()["paragraph"]["list"], json!(true));
+    assert_eq!(s.state()["paragraph"]["list_kind"], json!("number"));
+    s.ok("para.numbering", json!({ "off": true }));
+    assert_eq!(s.state()["paragraph"]["list"], json!(false));
+
+    // Styles: the gallery list, then apply one.
+    let styles = s.ok("styles.list", json!({}));
+    let list = styles.as_array().cloned().or_else(|| styles["styles"].as_array().cloned()).expect("styles.list is a list");
+    assert!(list.iter().any(|st| st["quick"] == json!(true)), "no quick styles in {styles}");
+    let heading = list.iter().find(|st| st["name"].as_str().map_or(false, |n| n.eq_ignore_ascii_case("heading 1"))).expect("Heading 1");
+    s.ok("styles.apply", json!({ "style": heading["id"] }));
+    assert_eq!(s.state()["paragraph"]["style"], heading["id"]);
+
+    // Fonts for the picker.
+    let fonts = s.ok("font.list", json!({ "all": true }));
+    assert!(fonts["families"].as_array().map_or(false, |f| !f.is_empty()), "no font families in {fonts}");
+}
+
+#[test]
+#[ignore = "prints engine output for reference"]
+fn print_style_and_font_lists() {
+    let s = Session::sample();
+    let styles = s.ok("styles.list", json!({}));
+    eprintln!("STYLES {}", styles.to_string().chars().take(1500).collect::<String>());
+    let fonts = s.ok("font.list", json!({ "all": true }));
+    eprintln!("FONTS keys {:?} n={}", fonts.as_object().map(|o| o.keys().cloned().collect::<Vec<_>>()), fonts["families"].as_array().map_or(0, |f| f.len()));
+    eprintln!("FONTS first {}", fonts["families"].to_string().chars().take(300).collect::<String>());
 }

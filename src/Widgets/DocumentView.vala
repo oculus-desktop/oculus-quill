@@ -52,12 +52,9 @@ public class Quill.DocumentView : Gtk.Box {
     private Gtk.SearchBar search_bar;
     private Gtk.SearchEntry search_entry;
     private Gtk.Label search_status;
-    private Gtk.ToggleButton bold_button;
-    private Gtk.ToggleButton italic_button;
-    private Gtk.ToggleButton underline_button;
-    private Gtk.SpinButton size_spin;
+    private FormatBar format_bar;
     private Gtk.Revealer format_revealer;
-    private bool syncing_format = false;
+    private bool lists_loaded = false;
     private uint blink_source = 0;
     private bool blink_on = true;
 
@@ -191,6 +188,7 @@ public class Quill.DocumentView : Gtk.Box {
 
         edit_state = result.state;
         load (result.sizes);
+        load_pickers.begin ();
         update_cursor ();
         sync_format ();
         edit_state_changed ();
@@ -821,59 +819,13 @@ public class Quill.DocumentView : Gtk.Box {
     // --- Formatting bar ---------------------------------------------------------------------
 
     private Gtk.Widget build_format_bar () {
-        bold_button = new Gtk.ToggleButton () {
-            icon_name = "format-text-bold-symbolic",
-            tooltip_markup = Application.accel_tooltip ("win.bold", _("Bold")),
-            focus_on_click = false
-        };
-        italic_button = new Gtk.ToggleButton () {
-            icon_name = "format-text-italic-symbolic",
-            tooltip_markup = Application.accel_tooltip ("win.italic", _("Italic")),
-            focus_on_click = false
-        };
-        underline_button = new Gtk.ToggleButton () {
-            icon_name = "format-text-underline-symbolic",
-            tooltip_markup = Application.accel_tooltip ("win.underline", _("Underline")),
-            focus_on_click = false
-        };
-        bold_button.update_property (Gtk.AccessibleProperty.LABEL, _("Bold"), -1);
-        italic_button.update_property (Gtk.AccessibleProperty.LABEL, _("Italic"), -1);
-        underline_button.update_property (Gtk.AccessibleProperty.LABEL, _("Underline"), -1);
-        bold_button.toggled.connect (() => { if (!syncing_format) toggle_bold (); });
-        italic_button.toggled.connect (() => { if (!syncing_format) toggle_italic (); });
-        underline_button.toggled.connect (() => { if (!syncing_format) toggle_underline (); });
-
-        size_spin = new Gtk.SpinButton.with_range (6, 96, 1) {
-            value = 11,
-            tooltip_text = _("Font Size"),
-            focus_on_click = false,
-            width_chars = 3
-        };
-        size_spin.update_property (Gtk.AccessibleProperty.LABEL, _("Font Size"), -1);
-        size_spin.value_changed.connect (() => {
-            if (!syncing_format) {
-                set_font_size (size_spin.value);
-                scrolled.grab_focus ();
-            }
+        format_bar = new FormatBar ();
+        format_bar.command.connect ((name, params_json) => {
+            run.begin (name, params_json, false);
         });
-
-        var styles = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
-        styles.add_css_class ("linked");
-        styles.append (bold_button);
-        styles.append (italic_button);
-        styles.append (underline_button);
-
-        var bar = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 12) {
-            margin_start = 6,
-            margin_end = 6,
-            margin_top = 4,
-            margin_bottom = 4
-        };
-        bar.append (size_spin);
-        bar.append (styles);
-
+        format_bar.done.connect (() => scrolled.grab_focus ());
         format_revealer = new Gtk.Revealer () {
-            child = bar,
+            child = format_bar,
             reveal_child = false
         };
         return format_revealer;
@@ -881,18 +833,56 @@ public class Quill.DocumentView : Gtk.Box {
 
     /** Reflects the formatting at the caret in the toolbar. */
     private void sync_format () {
-        var state = edit_state;
-        if (state == null) {
+        if (edit_state != null) {
+            format_bar.sync (edit_state);
+        }
+    }
+
+    /** Fills the style and font pickers from the engine, once per session. */
+    private async void load_pickers () {
+        if (lists_loaded) {
             return;
         }
-        syncing_format = true;
-        bold_button.active = state.bold;
-        italic_button.active = state.italic;
-        underline_button.active = state.underline;
-        if (state.size > 0) {
-            size_spin.value = state.size;
+        lists_loaded = true;
+
+        var styles = yield session.execute ("styles.list", null);
+        if (styles.ok && styles.result != null) {
+            string[] ids = {};
+            string[] names = {};
+            try {
+                var parser = new Json.Parser ();
+                parser.load_from_data (styles.result);
+                var array = parser.get_root ().get_array ();
+                for (uint i = 0; i < array.get_length (); i++) {
+                    var o = array.get_object_element (i);
+                    if (o.get_string_member_with_default ("kind", "") == "paragraph"
+                        && o.get_boolean_member_with_default ("quick", false)) {
+                        ids += o.get_string_member ("id");
+                        names += o.get_string_member ("name");
+                    }
+                }
+            } catch (Error e) {
+                debug ("styles.list: %s", e.message);
+            }
+            format_bar.set_styles (ids, names);
         }
-        syncing_format = false;
+
+        var fonts = yield session.execute ("font.list", "{\"all\":true}");
+        if (fonts.ok && fonts.result != null) {
+            string[] families = {};
+            try {
+                var parser = new Json.Parser ();
+                parser.load_from_data (fonts.result);
+                var array = parser.get_root ().get_object ().get_array_member ("families");
+                for (uint i = 0; i < array.get_length (); i++) {
+                    families += array.get_string_element (i);
+                }
+            } catch (Error e) {
+                debug ("font.list: %s", e.message);
+            }
+            format_bar.set_fonts (families);
+        }
+        sync_format ();
     }
 
     // --- Keyboard and mouse -----------------------------------------------------------------

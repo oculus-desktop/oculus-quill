@@ -226,6 +226,16 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         underline.activate.connect (() => { if (!in_editable ()) document_view.toggle_underline (); });
         add_action (underline);
 
+        // Paragraph formatting shortcuts; each is the engine command of the same name.
+        add_engine_action ("align-left", "para.alignLeft");
+        add_engine_action ("align-center", "para.alignCenter");
+        add_engine_action ("align-right", "para.alignRight");
+        add_engine_action ("align-justify", "para.justify");
+        add_engine_action ("bullets", "para.bullets");
+        add_engine_action ("numbering", "para.numbering");
+        add_engine_action ("indent", "para.indent");
+        add_engine_action ("outdent", "para.outdent");
+
         var preferences = new SimpleAction ("preferences", null);
         preferences.activate.connect (show_preferences);
         add_action (preferences);
@@ -257,6 +267,16 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
 
     private string display_name () {
         return document_name != "" ? document_name : _("Untitled Document");
+    }
+
+    private void add_engine_action (string name, string engine_command) {
+        var action = new SimpleAction (name, null);
+        action.activate.connect (() => {
+            if (!in_editable ()) {
+                document_view.run.begin (engine_command, null, false);
+            }
+        });
+        add_action (action);
     }
 
     private bool in_editable () {
@@ -584,6 +604,17 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         editing.add (new Adw.ShortcutsItem.from_action (_("Italic"), "win.italic"));
         editing.add (new Adw.ShortcutsItem.from_action (_("Underline"), "win.underline"));
         dialog.add (editing);
+
+        var paragraph = new Adw.ShortcutsSection (_("Paragraphs"));
+        paragraph.add (new Adw.ShortcutsItem.from_action (_("Align Left"), "win.align-left"));
+        paragraph.add (new Adw.ShortcutsItem.from_action (_("Centre"), "win.align-center"));
+        paragraph.add (new Adw.ShortcutsItem.from_action (_("Align Right"), "win.align-right"));
+        paragraph.add (new Adw.ShortcutsItem.from_action (_("Justify"), "win.align-justify"));
+        paragraph.add (new Adw.ShortcutsItem.from_action (_("Bulleted List"), "win.bullets"));
+        paragraph.add (new Adw.ShortcutsItem.from_action (_("Numbered List"), "win.numbering"));
+        paragraph.add (new Adw.ShortcutsItem.from_action (_("Increase Indent"), "win.indent"));
+        paragraph.add (new Adw.ShortcutsItem.from_action (_("Decrease Indent"), "win.outdent"));
+        dialog.add (paragraph);
 
         var navigation = new Adw.ShortcutsSection (_("Find and View"));
         navigation.add (new Adw.ShortcutsItem.from_action (_("Find…"), "win.find"));

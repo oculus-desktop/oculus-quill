@@ -57,6 +57,8 @@ public class Quill.Engine.EditState : Object {
     public double line_spacing_multiple { get; private set; }
     /** The paragraph is a bulleted or numbered list item. */
     public bool in_list { get; private set; }
+    /** "bullet" or "number" for a list item, else null. */
+    public string? list_kind { get; private set; }
     public int list_level { get; private set; }
     /** Paragraph style id at the caret ("Heading1", "Normal", …), or null. */
     public string? paragraph_style { get; private set; }
@@ -143,6 +145,7 @@ public class Quill.Engine.EditState : Object {
             s.space_after = number_member (p, "space_after");
             s.in_list = p.get_boolean_member_with_default ("list", false);
             s.list_level = (int) number_member (p, "list_level");
+            s.list_kind = string_member (p, "list_kind");
             s.paragraph_style = string_member (p, "style");
             if (p.has_member ("line_spacing") && p.get_member ("line_spacing").get_node_type () == Json.NodeType.OBJECT) {
                 var l = p.get_object_member ("line_spacing");
