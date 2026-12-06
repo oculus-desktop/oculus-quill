@@ -535,10 +535,10 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
     private void show_new_comment () {
         var text = new Gtk.Entry () { placeholder_text = _("Comment"), activates_default = true };
         text.update_property (Gtk.AccessibleProperty.LABEL, _("Comment"), -1);
-        var dialog = new Adw.AlertDialog (_("New Comment"), null) { extra_child = text };
+        var dialog = new Quill.AlertDialog (_("New Comment"), null) { extra_child = text };
         dialog.add_response ("cancel", _("Cancel"));
         dialog.add_response ("add", _("Add"));
-        dialog.set_response_appearance ("add", Adw.ResponseAppearance.SUGGESTED);
+        dialog.set_response_appearance ("add", Quill.Appearance.SUGGESTED);
         dialog.default_response = "add";
         dialog.close_response = "cancel";
         dialog.response.connect ((response) => {
@@ -923,14 +923,14 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             activates_default = true
         };
         spin.update_property (Gtk.AccessibleProperty.LABEL, _("Page Number"), -1);
-        var dialog = new Adw.AlertDialog (_("Go to Page"),
+        var dialog = new Quill.AlertDialog (_("Go to Page"),
             ngettext ("This document has %d page.", "This document has %d pages.", document_view.page_count)
                 .printf (document_view.page_count)) {
             extra_child = spin
         };
         dialog.add_response ("cancel", _("Cancel"));
         dialog.add_response ("go", _("Go"));
-        dialog.set_response_appearance ("go", Adw.ResponseAppearance.SUGGESTED);
+        dialog.set_response_appearance ("go", Quill.Appearance.SUGGESTED);
         dialog.default_response = "go";
         dialog.close_response = "cancel";
         dialog.response.connect ((response) => {
@@ -942,19 +942,11 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
     }
 
     private void show_preferences () {
-        var dialog = new Adw.PreferencesDialog ();
-        var page = new Adw.PreferencesPage ();
-
-        var saving = new Adw.PreferencesGroup () { title = _("Saving") };
         var formats = new Gtk.StringList (null);
         foreach (var name in SAVE_FORMAT_NAMES) {
             formats.append (_(name));
         }
-        var format_row = new Adw.ComboRow () {
-            title = _("Default File Format"),
-            subtitle = _("Used for new documents, and when a name has no extension"),
-            model = formats
-        };
+        var format_row = new Gtk.DropDown (formats, null);
         var current = default_format ();
         for (uint i = 0; i < SAVE_FORMATS.length; i++) {
             if (SAVE_FORMATS[i] == current) {
@@ -964,26 +956,23 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         format_row.notify["selected"].connect (() => {
             Application.settings.set_string ("default-format", SAVE_FORMATS[format_row.selected]);
         });
-        saving.add (format_row);
-        page.add (saving);
 
-        var view = new Adw.PreferencesGroup () { title = _("View") };
         var zooms = new Gtk.StringList (null);
         zooms.append (_("Actual Size"));
         zooms.append (_("Fit Page Width"));
-        var zoom_row = new Adw.ComboRow () {
-            title = _("Zoom When Opening"),
-            model = zooms,
+        var zoom_row = new Gtk.DropDown (zooms, null) {
             selected = Application.settings.get_string ("open-zoom") == "fit-width" ? 1 : 0
         };
         zoom_row.notify["selected"].connect (() => {
             Application.settings.set_string ("open-zoom", zoom_row.selected == 1 ? "fit-width" : "actual");
         });
-        view.add (zoom_row);
-        page.add (view);
 
-        dialog.add (page);
-        dialog.present (this);
+        var form = new Quill.Form ();
+        form.section (_("Saving"));
+        form.row (_("Default file format:"), format_row);
+        form.section (_("View"));
+        form.row (_("Zoom when opening:"), zoom_row);
+        new Quill.Panel (_("Preferences"), form).show_over (this);
     }
 
     private void show_shortcuts () {
@@ -1130,13 +1119,13 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         foreach (var entry in entries) {
             names.append ("• ").append (entry.name).append ("\n");
         }
-        var dialog = new Adw.AlertDialog (_("Recover Unsaved Documents?"),
+        var dialog = new Quill.AlertDialog (_("Recover Unsaved Documents?"),
             _("Quill closed before these documents were saved:\n\n%s").printf (names.str.strip ()));
         dialog.add_response ("discard", _("Discard"));
         dialog.add_response ("later", _("Ask Later"));
         dialog.add_response ("recover", _("Recover"));
-        dialog.set_response_appearance ("discard", Adw.ResponseAppearance.DESTRUCTIVE);
-        dialog.set_response_appearance ("recover", Adw.ResponseAppearance.SUGGESTED);
+        dialog.set_response_appearance ("discard", Quill.Appearance.DESTRUCTIVE);
+        dialog.set_response_appearance ("recover", Quill.Appearance.SUGGESTED);
         dialog.default_response = "recover";
         dialog.close_response = "later";
         dialog.response.connect ((response) => {
@@ -1175,7 +1164,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         if (lossy_confirmed_path == path) {
             return true;
         }
-        var dialog = new Adw.AlertDialog (_("Save as %s?").printf (format),
+        var dialog = new Quill.AlertDialog (_("Save as %s?").printf (format),
             _("Fonts, colours, tables, pictures and page layout may be lost. Save a copy as DOCX or ODT to keep everything."));
         dialog.add_response ("cancel", _("Cancel"));
         dialog.add_response ("save", _("Save Anyway"));

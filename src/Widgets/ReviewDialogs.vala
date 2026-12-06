@@ -19,14 +19,6 @@ namespace Quill.ReviewDialogs {
         }
     }
 
-    private Adw.Dialog panel (string title, Gtk.Widget content, int width = 440) {
-        var dialog = new Adw.Dialog () { title = title, content_width = width };
-        var toolbar = new Adw.ToolbarView () { content = content };
-        toolbar.add_top_bar (new Adw.HeaderBar ());
-        dialog.child = toolbar;
-        return dialog;
-    }
-
     /** Restrict Editing: who may change what, optionally behind a password. */
     public void restrict_editing (DocumentView view, Gtk.Widget parent) {
         string[] modes = { "readOnly", "comments", "trackedChanges" };
@@ -38,14 +30,15 @@ namespace Quill.ReviewDialogs {
         box.append (mode);
         box.append (password);
 
-        var dialog = new Adw.AlertDialog (_("Restrict Editing"),
+        var dialog = new Quill.AlertDialog (_("Restrict Editing"),
             _("Limit what readers can change. Stopping protection needs the password, if one is set.")) {
-            extra_child = box
+            extra_child = box,
+            icon_name = "dialog-password"
         };
         dialog.add_response ("cancel", _("Cancel"));
         dialog.add_response ("stop", _("Stop Protection"));
         dialog.add_response ("apply", _("Restrict"));
-        dialog.set_response_appearance ("apply", Adw.ResponseAppearance.SUGGESTED);
+        dialog.set_response_appearance ("apply", Quill.Appearance.SUGGESTED);
         dialog.default_response = "apply";
         dialog.close_response = "cancel";
         dialog.response.connect ((response) => {
@@ -70,7 +63,7 @@ namespace Quill.ReviewDialogs {
     private async void run_checked (DocumentView view, Gtk.Widget parent, string command, string params) {
         var result = yield view.run (command, params);
         if (!result.ok) {
-            var failed = new Adw.AlertDialog (_("That didn’t work"), result.error ?? _("Unknown error"));
+            var failed = new Quill.AlertDialog (_("That didn’t work"), result.error ?? _("Unknown error"));
             failed.add_response ("close", _("Close"));
             failed.present (parent);
         }
@@ -105,27 +98,29 @@ namespace Quill.ReviewDialogs {
         if (report == null) {
             return;
         }
-        var group = new Adw.PreferencesGroup ();
+        var list = new Gtk.Box (Gtk.Orientation.VERTICAL, 12) { width_request = 380 };
         var issues = report.has_member ("issues") ? report.get_array_member ("issues") : null;
         if (issues == null || issues.get_length () == 0) {
-            group.add (new Adw.ActionRow () { title = _("No problems found"), subtitle = _("Nothing needs attention.") });
+            list.append (new Gtk.Label (_("No problems found. Nothing needs attention.")) { halign = Gtk.Align.START });
         } else {
             foreach (var node in issues.get_elements ()) {
                 var issue = node.get_object ();
-                var kind = issue.get_string_member_with_default ("kind", "");
-                var row = new Adw.ActionRow () {
-                    title = Markup.escape_text (issue.get_string_member_with_default ("issue", "")),
-                    subtitle = kind == "tip" ? _("Suggestion") : _("Needs attention")
+                var tip = issue.get_string_member_with_default ("kind", "") == "tip";
+                var text = new Gtk.Label (issue.get_string_member_with_default ("issue", "")) {
+                    halign = Gtk.Align.START, xalign = 0, wrap = true, hexpand = true
                 };
-                row.add_prefix (new Gtk.Image.from_icon_name (kind == "tip" ? "dialog-information-symbolic" : "dialog-warning-symbolic"));
-                group.add (row);
+                var sub = new Gtk.Label (tip ? _("Suggestion") : _("Needs attention")) { halign = Gtk.Align.START };
+                sub.add_css_class ("dim-label");
+                var col = new Gtk.Box (Gtk.Orientation.VERTICAL, 2);
+                col.append (text);
+                col.append (sub);
+                var row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 12);
+                row.append (new Gtk.Image.from_icon_name (tip ? "dialog-information" : "dialog-warning") { pixel_size = 24, valign = Gtk.Align.START });
+                row.append (col);
+                list.append (row);
             }
         }
-        var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 0) {
-            margin_top = 12, margin_bottom = 18, margin_start = 18, margin_end = 18
-        };
-        box.append (group);
-        panel (_("Accessibility Check"), box).present (parent);
+        new Panel (_("Check Accessibility"), list).show_over (parent);
     }
 
     /** Inspect Document: what a copy would carry along, with buttons to remove it. */
@@ -136,44 +131,42 @@ namespace Quill.ReviewDialogs {
             return;
         }
         var found = report.get_object_member ("found");
-        var group = new Adw.PreferencesGroup () {
-            description = _("Remove these before sharing the document.")
-        };
+        var form = new Form ();
         string[] keys = { "comments", "revisions", "hiddenCount" };
         string[] removals = { "comments", "revisions", "hidden" };
-        string[] labels = { _("Comments"), _("Tracked changes"), _("Hidden text") };
+        string[] labels = { _("Comments:"), _("Tracked changes:"), _("Hidden text:") };
         for (int i = 0; i < keys.length; i++) {
             var count = found.get_int_member_with_default (keys[i], 0);
-            var row = new Adw.ActionRow () { title = labels[i] };
-            row.add_suffix (new Gtk.Label ("%lld".printf (count)) { css_classes = { "numeric", "dim-label" } });
+            var cell = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 12);
+            cell.append (new Gtk.Label ("%lld".printf (count)) { width_chars = 3, xalign = 0 });
             if (count > 0) {
-                var remove = new Gtk.Button.with_label (_("Remove")) { valign = Gtk.Align.CENTER };
+                var remove = new Gtk.Button.with_label (_("Remove"));
                 var which = removals[i];
                 remove.clicked.connect (() => {
                     remove.sensitive = false;
                     run_checked.begin (view, parent, "file.inspect", "{\"remove\":[\"%s\"]}".printf (which));
                 });
-                row.add_suffix (remove);
+                cell.append (remove);
             }
-            group.add (row);
+            form.row (labels[i], cell);
         }
-        var properties = new Adw.ActionRow () {
-            title = _("Author and properties"),
-            subtitle = found.get_boolean_member_with_default ("properties", false) ? _("Present") : _("None")
-        };
-        if (found.get_boolean_member_with_default ("properties", false)) {
-            var remove = new Gtk.Button.with_label (_("Remove")) { valign = Gtk.Align.CENTER };
+        var props = found.get_boolean_member_with_default ("properties", false);
+        var props_cell = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 12);
+        props_cell.append (new Gtk.Label (props ? _("Present") : _("None")) { width_chars = 7, xalign = 0 });
+        if (props) {
+            var remove = new Gtk.Button.with_label (_("Remove"));
             remove.clicked.connect (() => {
                 remove.sensitive = false;
                 run_checked.begin (view, parent, "file.inspect", "{\"remove\":[\"properties\"]}");
             });
-            properties.add_suffix (remove);
+            props_cell.append (remove);
         }
-        group.add (properties);
-        var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 0) {
-            margin_top = 12, margin_bottom = 18, margin_start = 18, margin_end = 18
-        };
-        box.append (group);
-        panel (_("Inspect Document"), box).present (parent);
+        form.row (_("Author and properties:"), props_cell);
+        var note = new Gtk.Label (_("Remove these before sharing the document.")) { halign = Gtk.Align.START, margin_top = 12 };
+        note.add_css_class ("dim-label");
+        var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
+        box.append (form);
+        box.append (note);
+        new Panel (_("Inspect Document"), box).show_over (parent);
     }
 }

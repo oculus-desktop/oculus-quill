@@ -6,13 +6,14 @@
 // The small dialogs behind the Insert menu: link, table, bookmark, header/footer text, picture and
 // symbol pickers. Each one gathers parameters and hands an engine command to the document view.
 namespace Quill.InsertDialogs {
-    private Adw.AlertDialog build (string heading, string? body, string confirm_label, Gtk.Widget extra) {
-        var dialog = new Adw.AlertDialog (heading, body) {
-            extra_child = extra
+    private Quill.AlertDialog build (string heading, string? body, string confirm_label, Gtk.Widget extra) {
+        var dialog = new Quill.AlertDialog (heading, body) {
+            extra_child = extra,
+            icon_name = "document-edit"
         };
         dialog.add_response ("cancel", _("Cancel"));
         dialog.add_response ("ok", confirm_label);
-        dialog.set_response_appearance ("ok", Adw.ResponseAppearance.SUGGESTED);
+        dialog.set_response_appearance ("ok", Quill.Appearance.SUGGESTED);
         dialog.default_response = "ok";
         dialog.close_response = "cancel";
         return dialog;
@@ -135,17 +136,14 @@ namespace Quill.InsertDialogs {
             row_spacing = 2,
             column_spacing = 2
         };
-        var dialog = new Adw.Dialog () {
-            title = _("Insert Symbol"),
-            content_width = 420
-        };
+        Panel? dialog = null;
         foreach (var symbol in SYMBOLS) {
             var button = new Gtk.Button.with_label (symbol) { tooltip_text = symbol };
             button.add_css_class ("flat");
             button.update_property (Gtk.AccessibleProperty.LABEL, symbol, -1);
             button.clicked.connect (() => {
                 view.run.begin ("insert.symbol", json_object ({ "char" }, { symbol }));
-                dialog.close ();
+                dialog.destroy ();
             });
             flow.append (button);
         }
@@ -154,11 +152,8 @@ namespace Quill.InsertDialogs {
             propagate_natural_height = true,
             max_content_height = 320
         };
-        flow.margin_top = flow.margin_bottom = flow.margin_start = flow.margin_end = 12;
-        var toolbar = new Adw.ToolbarView () { content = scroll };
-        toolbar.add_top_bar (new Adw.HeaderBar ());
-        dialog.child = toolbar;
-        dialog.present (parent);
+        dialog = new Panel (_("Insert Symbol"), scroll, 420);
+        dialog.show_over (parent);
     }
 
     /** Insert Picture: choose an image file; its bytes go to the engine, so any location works. */

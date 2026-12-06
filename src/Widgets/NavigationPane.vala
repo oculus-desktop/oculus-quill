@@ -116,7 +116,7 @@ public class Quill.NavigationPane : Gtk.Box {
             foreach (var node in root.get_array_member ("headings").get_elements ()) {
                 var h = node.get_object ();
                 var level = (int) h.get_int_member_with_default ("level", 1);
-                add_row (h.get_string_member_with_default ("text", ""), level - 1, "document-edit-symbolic");
+                add_row (h.get_string_member_with_default ("text", ""), level - 1, "");
                 blocks += h.get_int_member_with_default ("block", 0);
                 bookmarks += null;
             }
@@ -139,7 +139,9 @@ public class Quill.NavigationPane : Gtk.Box {
             margin_start = indent * 12
         };
         var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
-        box.append (new Gtk.Image.from_icon_name (icon));
+        if (icon != "") {
+            box.append (new Gtk.Image.from_icon_name (icon));
+        }
         box.append (label);
         list.append (new Gtk.ListBoxRow () { child = box });
     }

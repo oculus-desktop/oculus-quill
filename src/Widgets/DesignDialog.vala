@@ -44,59 +44,39 @@ namespace Quill.DesignDialog {
             }
         }
 
-        var theme = new Adw.ComboRow () { title = _("Theme"), model = with_keep (themes) };
-        var colors = new Adw.ComboRow () { title = _("Theme Colours"), model = with_keep (themes) };
-        var style_set = new Adw.ComboRow () {
-            title = _("Style Set"),
-            model = with_keep ({ _("Default"), _("Basic"), _("Lines"), _("Shaded"), _("Casual"), _("Centred"),
-                                 _("Minimalist"), _("Title") })
-        };
-        var spacing = new Adw.ComboRow () {
-            title = _("Paragraph Spacing"),
-            model = with_keep ({ _("Default"), _("None"), _("Compact"), _("Tight"), _("Open"), _("Relaxed"), _("Double") })
-        };
-        var look = new Adw.PreferencesGroup () { title = _("Look") };
-        look.add (theme);
-        look.add (colors);
-        look.add (style_set);
-        look.add (spacing);
+        var theme = new Gtk.DropDown (with_keep (themes), null);
+        var colors = new Gtk.DropDown (with_keep (themes), null);
+        var style_set = new Gtk.DropDown (with_keep ({ _("Default"), _("Basic"), _("Lines"), _("Shaded"),
+                                                       _("Casual"), _("Centred"), _("Minimalist"), _("Title") }), null);
+        var spacing = new Gtk.DropDown (with_keep ({ _("Default"), _("None"), _("Compact"), _("Tight"), _("Open"),
+                                                     _("Relaxed"), _("Double") }), null);
+        var page_color_on = new Gtk.CheckButton.with_label (_("Use colour"));
+        var page_color = new Gtk.ColorDialogButton (new Gtk.ColorDialog ()) { rgba = { 1.0f, 0.95f, 0.77f, 1 } };
+        page_color.sensitive = false;
+        page_color_on.bind_property ("active", page_color, "sensitive");
+        var color_box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 12);
+        color_box.append (page_color_on);
+        color_box.append (page_color);
+        var watermark = new Gtk.Entry () { placeholder_text = _("None"), width_chars = 20 };
+        var watermark_remove = new Gtk.CheckButton.with_label (_("Remove watermark"));
+        var watermark_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 6);
+        watermark_box.append (watermark);
+        watermark_box.append (watermark_remove);
+        var borders = new Gtk.DropDown (with_keep ({ _("None"), _("Box") }), null);
 
-        var page_color_on = new Adw.SwitchRow () { title = _("Page Colour") };
-        var page_color = new Gtk.ColorDialogButton (new Gtk.ColorDialog ()) {
-            rgba = { 1.0f, 0.95f, 0.77f, 1 },
-            valign = Gtk.Align.CENTER
-        };
-        page_color.update_property (Gtk.AccessibleProperty.LABEL, _("Page Colour"), -1);
-        page_color_on.add_suffix (page_color);
-        var watermark = new Adw.EntryRow () { title = _("Watermark Text") };
-        var watermark_remove = new Adw.SwitchRow () { title = _("Remove Watermark") };
-        var borders = new Adw.ComboRow () {
-            title = _("Page Borders"),
-            model = with_keep ({ _("None"), _("Box") })
-        };
-        var background = new Adw.PreferencesGroup () { title = _("Page Background") };
-        background.add (page_color_on);
-        background.add (watermark);
-        background.add (watermark_remove);
-        background.add (borders);
+        var form = new Form ();
+        form.section (_("Look"));
+        form.row (_("Theme:"), theme);
+        form.row (_("Theme colours:"), colors);
+        form.row (_("Style set:"), style_set);
+        form.row (_("Paragraph spacing:"), spacing);
+        form.section (_("Page Background"));
+        form.row (_("Page colour:"), color_box);
+        form.row (_("Watermark:"), watermark_box);
+        form.row (_("Page borders:"), borders);
 
-        var page = new Adw.PreferencesPage ();
-        page.add (look);
-        page.add (background);
-
-        var dialog = new Adw.Dialog () { title = _("Design"), content_width = 460, content_height = 640 };
-        var apply = new Gtk.Button.with_label (_("Apply"));
-        apply.add_css_class ("suggested-action");
-        var cancel = new Gtk.Button.with_label (_("Cancel"));
-        var bar = new Adw.HeaderBar () { show_end_title_buttons = false, show_start_title_buttons = false };
-        bar.pack_start (cancel);
-        bar.pack_end (apply);
-        var toolbar = new Adw.ToolbarView () { content = page };
-        toolbar.add_top_bar (bar);
-        dialog.child = toolbar;
-        cancel.clicked.connect (() => dialog.close ());
-        apply.clicked.connect (() => {
-            dialog.close ();
+        var dialog = new Panel (_("Design"), form, 0, _("Apply"));
+        dialog.applied.connect (() => {
             apply_choices.begin (view,
                 theme.selected > 0 ? themes[theme.selected - 1] : null,
                 colors.selected > 0 ? themes[colors.selected - 1] : null,
@@ -106,7 +86,7 @@ namespace Quill.DesignDialog {
                 watermark_remove.active ? "" : (watermark.text.strip () != "" ? watermark.text.strip () : null),
                 (int) borders.selected);
         });
-        dialog.present (parent);
+        dialog.show_over (parent);
     }
 
     private async void apply_choices (DocumentView view, string? theme, string? colors, string? style_set,

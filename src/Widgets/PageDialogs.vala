@@ -7,6 +7,7 @@
 namespace Quill.PageDialogs {
     private const string[] PAPER_NAMES = { "Letter", "Legal", "A4", "A5" };
     private const double[] PAPER_WIDTHS = { 612, 612, 595.3, 419.5 };
+    private const double[] PAPER_HEIGHTS = { 792, 1008, 841.9, 595.3 };
 
     private Json.Object? parse_object (string? json) {
         if (json == null) {
@@ -22,13 +23,8 @@ namespace Quill.PageDialogs {
         }
     }
 
-    private Adw.SpinRow inches_row (string title, double points) {
-        var row = new Adw.SpinRow.with_range (0, 6, 0.05) {
-            title = title,
-            digits = 2,
-            value = points / 72.0
-        };
-        return row;
+    private Gtk.SpinButton inches_row (double points) {
+        return new Gtk.SpinButton.with_range (0, 6, 0.05) { digits = 2, value = points / 72.0 };
     }
 
     /** Page Setup: paper, orientation, margins and columns of the document's section. */
@@ -49,74 +45,53 @@ namespace Quill.PageDialogs {
         orientation_list.append (_("Landscape"));
 
         var landscape = s.get_boolean_member_with_default ("landscape", false);
-        var width = s.get_double_member_with_default ("pageW", 612);
-        var short_side = landscape ? s.get_double_member_with_default ("pageH", 792) : width;
+        var w = s.get_double_member_with_default ("pageW", 612);
+        var h = s.get_double_member_with_default ("pageH", 792);
+        var short_side = double.min (w, h);
+        var long_side = double.max (w, h);
         uint paper_index = 0;
         for (uint i = 0; i < PAPER_WIDTHS.length; i++) {
-            if ((short_side - PAPER_WIDTHS[i]).abs () < 2) {
+            if ((short_side - PAPER_WIDTHS[i]).abs () < 2 && (long_side - PAPER_HEIGHTS[i]).abs () < 2) {
                 paper_index = i;
             }
         }
 
-        var paper = new Adw.ComboRow () { title = _("Paper Size"), model = paper_list, selected = paper_index };
-        var orientation = new Adw.ComboRow () {
-            title = _("Orientation"),
-            model = orientation_list,
-            selected = landscape ? 1 : 0
-        };
-        var page_group = new Adw.PreferencesGroup () { title = _("Page") };
-        page_group.add (paper);
-        page_group.add (orientation);
-
-        var top = inches_row (_("Top (in)"), s.get_double_member_with_default ("marginTop", 72));
-        var bottom = inches_row (_("Bottom (in)"), s.get_double_member_with_default ("marginBottom", 72));
-        var left = inches_row (_("Left (in)"), s.get_double_member_with_default ("marginLeft", 72));
-        var right = inches_row (_("Right (in)"), s.get_double_member_with_default ("marginRight", 72));
-        var margins = new Adw.PreferencesGroup () { title = _("Margins") };
-        margins.add (top);
-        margins.add (bottom);
-        margins.add (left);
-        margins.add (right);
-
+        var paper = new Gtk.DropDown (paper_list, null) { selected = paper_index };
+        var orientation = new Gtk.DropDown (orientation_list, null) { selected = landscape ? 1 : 0 };
+        var top = inches_row (s.get_double_member_with_default ("marginTop", 72));
+        var bottom = inches_row (s.get_double_member_with_default ("marginBottom", 72));
+        var left = inches_row (s.get_double_member_with_default ("marginLeft", 72));
+        var right = inches_row (s.get_double_member_with_default ("marginRight", 72));
         var cols = s.has_member ("columns") ? s.get_object_member ("columns") : null;
-        var count = new Adw.SpinRow.with_range (1, 6, 1) {
-            title = _("Columns"),
+        var count = new Gtk.SpinButton.with_range (1, 6, 1) {
             value = cols != null ? cols.get_int_member_with_default ("count", 1) : 1
         };
-        var gap = inches_row (_("Spacing (in)"), cols != null ? cols.get_double_member_with_default ("space", 36) : 36);
-        var line = new Adw.SwitchRow () {
-            title = _("Line Between Columns"),
+        var gap = inches_row (cols != null ? cols.get_double_member_with_default ("space", 36) : 36);
+        var line = new Gtk.Switch () {
             active = cols != null && cols.get_boolean_member_with_default ("separator", false)
         };
-        var columns = new Adw.PreferencesGroup () { title = _("Columns") };
-        columns.add (count);
-        columns.add (gap);
-        columns.add (line);
 
-        var page = new Adw.PreferencesPage ();
-        page.add (page_group);
-        page.add (margins);
-        page.add (columns);
+        var form = new Form ();
+        form.section (_("Page"));
+        form.row (_("Paper size:"), paper);
+        form.row (_("Orientation:"), orientation);
+        form.section (_("Margins"));
+        form.row (_("Top (in):"), top);
+        form.row (_("Bottom (in):"), bottom);
+        form.row (_("Left (in):"), left);
+        form.row (_("Right (in):"), right);
+        form.section (_("Columns"));
+        form.row (_("Columns:"), count);
+        form.row (_("Spacing (in):"), gap);
+        form.row (_("Line between columns:"), line);
 
-        var dialog = new Adw.Dialog () { title = _("Page Setup"), content_width = 460, content_height = 620 };
-        var apply = new Gtk.Button.with_label (_("Apply"));
-        apply.add_css_class ("suggested-action");
-        var cancel = new Gtk.Button.with_label (_("Cancel"));
-        var bar = new Adw.HeaderBar () { show_end_title_buttons = false, show_start_title_buttons = false };
-        bar.pack_start (cancel);
-        bar.pack_end (apply);
-        var toolbar = new Adw.ToolbarView () { content = page };
-        toolbar.add_top_bar (bar);
-        dialog.child = toolbar;
-        dialog.default_widget = apply;
-        cancel.clicked.connect (() => dialog.close ());
-        apply.clicked.connect (() => {
-            dialog.close ();
+        var dialog = new Panel (_("Page Setup"), form, 0, _("Apply"));
+        dialog.applied.connect (() => {
             apply_page_setup.begin (view, PAPER_NAMES[paper.selected], orientation.selected == 1,
                 { top.value * 72, bottom.value * 72, left.value * 72, right.value * 72 },
                 (int) count.value, gap.value * 72, line.active);
         });
-        dialog.present (parent);
+        dialog.show_over (parent);
     }
 
     private async void apply_page_setup (DocumentView view, string paper, bool landscape, double[] m,
@@ -142,25 +117,17 @@ namespace Quill.PageDialogs {
         if (c == null) {
             return;
         }
-        var group = new Adw.PreferencesGroup ();
         string[] keys = { "pages", "words", "characters", "charactersWithSpaces", "paragraphs", "lines" };
-        string[] labels = { _("Pages"), _("Words"), _("Characters (no spaces)"),
-                            _("Characters (with spaces)"), _("Paragraphs"), _("Lines") };
+        string[] labels = { _("Pages:"), _("Words:"), _("Characters (no spaces):"),
+                            _("Characters (with spaces):"), _("Paragraphs:"), _("Lines:") };
+        var form = new Form ();
         for (int i = 0; i < keys.length; i++) {
-            var value = new Gtk.Label ("%lld".printf (c.get_int_member_with_default (keys[i], 0)));
+            var value = new Gtk.Label ("%lld".printf (c.get_int_member_with_default (keys[i], 0))) {
+                selectable = true
+            };
             value.add_css_class ("numeric");
-            var row = new Adw.ActionRow () { title = labels[i] };
-            row.add_suffix (value);
-            group.add (row);
+            form.row (labels[i], value);
         }
-        var dialog = new Adw.Dialog () { title = _("Word Count"), content_width = 360 };
-        var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 0) {
-            margin_top = 12, margin_bottom = 18, margin_start = 18, margin_end = 18
-        };
-        box.append (group);
-        var toolbar = new Adw.ToolbarView () { content = box };
-        toolbar.add_top_bar (new Adw.HeaderBar ());
-        dialog.child = toolbar;
-        dialog.present (parent);
+        new Panel (_("Word Count"), form).show_over (parent);
     }
 }

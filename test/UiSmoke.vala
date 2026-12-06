@@ -438,6 +438,72 @@ void test_object_selection () {
     win.force_close ();
 }
 
+// Opens the sample document, runs one window action and saves a screenshot of the result.
+// Set QUILL_TOUR to a directory to capture; without it this only checks the actions run.
+void tour_shot (string action, string file, string? setup = null) {
+    var app = shared_app ();
+    foreach (var old in Gtk.Window.list_toplevels ()) {
+        if (old is Gtk.Window && old.visible) {
+            ((Gtk.Window) old).destroy ();
+        }
+    }
+    var win = new MainWindow (app);
+    win.default_width = 1100;
+    win.default_height = 780;
+    app.add_window (win);
+    win.present ();
+    var view = win.document_view;
+    win.start_new ("sample");
+    assert (wait_until (() => view.page_count >= 1 && view.edit_state != null));
+    spin (300);
+    if (setup != null) {
+        var parts = setup.split ("|");
+        view.run.begin (parts[0], parts.length > 1 ? parts[1] : null);
+        spin (400);
+    }
+    var act = win.lookup_action (action);
+    assert (act != null);
+    if (act.state_type != null && act.state_type.equal (VariantType.BOOLEAN)) {
+        act.change_state (new Variant.boolean (true));
+    } else if (act.state_type != null && act.state_type.equal (VariantType.STRING)) {
+        act.change_state (new Variant.string ("read"));
+    } else {
+        act.activate (null);
+    }
+    spin (900);
+    screenshot (win, file, "QUILL_TOUR");
+    // Dialogs without a parent sheet are windows of their own.
+    foreach (var top in Gtk.Window.list_toplevels ()) {
+        var w = top as Gtk.Window;
+        if (w != null && w != win && w.visible && w.get_width () > 0) {
+            screenshot (w, file.replace (".png", "-dialog.png"), "QUILL_TOUR");
+            w.destroy ();
+        }
+    }
+    win.force_close ();
+}
+
+void test_tour () {
+    tour_shot ("page-setup", "t01-page-setup.png");
+    tour_shot ("word-count", "t02-word-count.png");
+    tour_shot ("design", "t03-design.png");
+    tour_shot ("insert-chart", "t04-chart.png");
+    tour_shot ("insert-equation", "t05-equation.png");
+    tour_shot ("insert-shape", "t06-shape.png");
+    tour_shot ("insert-table", "t07-table.png");
+    tour_shot ("insert-citation", "t08-citation.png");
+    tour_shot ("cross-reference", "t09-crossref.png");
+    tour_shot ("insert-toc", "t10-toc.png");
+    tour_shot ("check-accessibility", "t11-accessibility.png");
+    tour_shot ("inspect-document", "t12-inspect.png");
+    tour_shot ("restrict-editing", "t13-restrict.png");
+    tour_shot ("navigation", "t14-navigation.png");
+    tour_shot ("mail-merge", "t15-merge.png");
+    tour_shot ("focus-mode", "t16-focus.png");
+    tour_shot ("paragraph-marks", "t17-marks.png");
+    tour_shot ("view-mode", "t18-read-mode.png");
+}
+
 void test_new_document () {
     var dir = DirUtils.make_tmp ("quill-ui-new-XXXXXX");
     var app = shared_app ();
@@ -575,6 +641,9 @@ int main (string[] args) {
     Test.add_func ("/ui/editing", test_editing);
     Test.add_func ("/ui/saving", test_saving);
     Test.add_func ("/ui/new-document", test_new_document);
+    if (Environment.get_variable ("QUILL_TOUR") != null) {
+        Test.add_func ("/ui/tour", test_tour);
+    }
     Test.add_func ("/ui/object-selection", test_object_selection);
     Test.add_func ("/ui/about", test_about);
     Test.add_func ("/ui/store-screenshots", test_store_screenshots);
