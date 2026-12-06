@@ -25,11 +25,16 @@ public class Quill.Application : Gtk.Application {
         base.startup ();
         Granite.init ();
         Adw.init ();
+        Style.load ();
 
         var quit_action = new SimpleAction ("quit", null);
         quit_action.activate.connect (quit);
         add_action (quit_action);
         set_accels_for_action ("app.quit", { "<Control>q" });
+        set_accels_for_action ("win.open", { "<Control>o" });
+        set_accels_for_action ("win.zoom-in", { "<Control>plus", "<Control>equal", "<Control>KP_Add" });
+        set_accels_for_action ("win.zoom-out", { "<Control>minus", "<Control>KP_Subtract" });
+        set_accels_for_action ("win.zoom-reset", { "<Control>0", "<Control>KP_0" });
     }
 
     protected override void activate () {
@@ -46,9 +51,5 @@ public class Quill.Application : Gtk.Application {
         foreach (var file in files) {
             win.open_file (file);
         }
-    }
-
-    public static int main (string[] args) {
-        return new Application ().run (args);
     }
 }

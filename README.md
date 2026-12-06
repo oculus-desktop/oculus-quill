@@ -38,9 +38,25 @@ If you bump WordCraft, also update the `assets` symlink path in the manifest (it
 
 ## Status
 
-Milestone 2: the engine bridge is wired to WordCraft. Quill opens DOCX, ODT, RTF, Markdown, HTML and plain text and shows the pages read-only, laid out and rendered by the engine. Editing, saving and export come in later milestones.
+Milestone 3: a real page view. Quill opens DOCX, ODT, RTF, Markdown, HTML and plain text and shows the pages read-only, laid out and rendered by the engine.
 
-Engine tests: `cd engine && cargo test --release`. To render a page to PNG through the same C ABI the UI uses:
+- All engine work runs on one worker thread, so opening and rendering never block the window.
+- Only pages near the viewport are rasterised; far-away pages are released, so memory stays bounded for long documents.
+- Zoom 25-400% with the status-bar buttons, Ctrl+plus / Ctrl+minus / Ctrl+0, Ctrl+scroll and pinch; fit to width; the page you are on is shown as "Page N of M".
+- Rasters follow the display's scale, including fractional scales. Very large zooms are capped by a pixel budget and shown slightly soft rather than failing.
+
+Editing, saving and export come in later milestones.
+
+## Tests
+
+```
+meson setup build && ninja -C build && meson test -C build     # view maths, UI smoke test, 2x HiDPI smoke test
+cd engine && cargo test --release                              # engine bridge
+```
+
+The UI tests drive the real window against a real document and need a display (they skip without one). Set `QUILL_SHOTS=/some/dir` to also save screenshots of the window; `QUILL_ICON_THEME` and `QUILL_GTK_THEME` make them use a theme from `XDG_DATA_DIRS` (inside a toolbox, add `/run/host/usr/share` to see the host's elementary theme). The HiDPI test forces 2x through XWayland.
+
+Engine only, to render a page to PNG through the same C ABI the UI uses:
 
 ```
 cd engine && cargo run --release --example render_page -- tests/fixtures/sample.docx page1.png 0 1.5

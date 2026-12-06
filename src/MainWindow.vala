@@ -5,10 +5,11 @@
 
 public class Quill.MainWindow : Gtk.ApplicationWindow {
     private Engine.Session session;
-    private DocumentView document_view;
+    public DocumentView document_view { get; private set; }
     private Gtk.Stack stack;
     private Adw.ToastOverlay toast_overlay;
     private Gtk.Label title_label;
+    private bool opening = false;
 
     public MainWindow (Gtk.Application app) {
         Object (application: app, title: _("Quill"));
@@ -24,8 +25,10 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             maximize ();
         }
 
+        add_zoom_actions ();
+
         var open_button = new Gtk.Button.from_icon_name ("document-open") {
-            tooltip_text = _("Open…")
+            tooltip_text = Granite.markup_accel_tooltip ({ "<Control>o" }, _("Open…"))
         };
         open_button.clicked.connect (on_open);
 
@@ -50,18 +53,13 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         );
         welcome_open.clicked.connect (on_open);
 
-        var scrolled = new Gtk.ScrolledWindow () {
-            child = document_view,
-            hscrollbar_policy = Gtk.PolicyType.AUTOMATIC
-        };
-
         stack = new Gtk.Stack ();
         // The placeholder's natural height is large; scrolling lets the window shrink below it.
         stack.add_named (new Gtk.ScrolledWindow () {
             child = welcome,
             hscrollbar_policy = Gtk.PolicyType.NEVER
         }, "welcome");
-        stack.add_named (scrolled, "document");
+        stack.add_named (document_view, "document");
 
         toast_overlay = new Adw.ToastOverlay () {
             child = stack
@@ -76,6 +74,45 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             }
             return false;
         });
+    }
+
+    private void add_zoom_actions () {
+        var zoom_in = new SimpleAction ("zoom-in", null);
+        zoom_in.activate.connect (() => document_view.zoom_in ());
+        add_action (zoom_in);
+
+        var zoom_out = new SimpleAction ("zoom-out", null);
+        zoom_out.activate.connect (() => document_view.zoom_out ());
+        add_action (zoom_out);
+
+        var zoom_reset = new SimpleAction ("zoom-reset", null);
+        zoom_reset.activate.connect (() => document_view.zoom_reset ());
+        add_action (zoom_reset);
+
+        var zoom_fit = new SimpleAction ("zoom-fit-width", null);
+        zoom_fit.activate.connect (() => document_view.zoom_fit_width ());
+        add_action (zoom_fit);
+
+        var open = new SimpleAction ("open", null);
+        open.activate.connect (on_open);
+        add_action (open);
+
+        // Zoom is meaningless until a document is showing.
+        var has_pages = false;
+        document_view.state_changed.connect (() => {
+            var now = document_view.page_count > 0;
+            if (now != has_pages) {
+                has_pages = now;
+                zoom_in.set_enabled (now);
+                zoom_out.set_enabled (now);
+                zoom_reset.set_enabled (now);
+                zoom_fit.set_enabled (now);
+            }
+        });
+        zoom_in.set_enabled (false);
+        zoom_out.set_enabled (false);
+        zoom_reset.set_enabled (false);
+        zoom_fit.set_enabled (false);
     }
 
     private void on_open () {
@@ -104,18 +141,42 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
 
     public void open_file (File file) {
         var path = file.get_path ();
-        string? error = null;
-        if (path == null || !session.open (path, out error)) {
-            toast_overlay.add_toast (new Adw.Toast (
-                _("Couldn’t open “%s”").printf (file.get_basename ())
-            ));
-            warning ("Open failed: %s", error ?? "not a local file");
+        var name = file.get_basename () ?? "";
+        if (path == null) {
+            show_open_error (name, "not a local file");
+            return;
+        }
+        if (opening) {
             return;
         }
 
-        title_label.label = file.get_basename ();
-        title = file.get_basename ();
-        document_view.reload ();
-        stack.visible_child_name = "document";
+        opening = true;
+        // With no document yet, show the view so its loading spinner is visible while opening.
+        if (document_view.page_count == 0) {
+            stack.visible_child_name = "document";
+        }
+
+        document_view.open.begin (path, (obj, res) => {
+            var error = document_view.open.end (res);
+            opening = false;
+
+            if (error != null) {
+                if (document_view.page_count == 0) {
+                    stack.visible_child_name = "welcome";
+                }
+                show_open_error (name, error);
+                return;
+            }
+
+            title_label.label = name;
+            title = name;
+            stack.visible_child_name = "document";
+        });
+    }
+
+    private void show_open_error (string name, string detail) {
+        toast_overlay.add_toast (new Adw.Toast (_("Couldn’t open “%s”").printf (name)));
+        // A file that cannot be read is a user-level condition, not a program fault.
+        message ("Open failed: %s", detail);
     }
 }

@@ -32,3 +32,6 @@ i18n.merge_file(
     install: true,
     install_dir: join_paths(get_option('datadir'), 'metainfo'),
 )
+
+# Compiled schema in the build tree so tests can run without installing (GSETTINGS_SCHEMA_DIR).
+gnome.compile_schemas(build_by_default: true, depend_files: files(meson.project_name() + '.gschema.xml'))
