@@ -52,6 +52,11 @@ public class Quill.DocumentView : Gtk.Box {
     private Gtk.SearchBar search_bar;
     private Gtk.SearchEntry search_entry;
     private Gtk.Label search_status;
+    private Gtk.Entry replace_entry;
+    private Gtk.ToggleButton match_case;
+    private Gtk.ToggleButton whole_word;
+    private Gtk.ToggleButton replace_toggle;
+    private bool painter_armed = false;
     private FormatBar format_bar;
     private Gtk.Revealer format_revealer;
     private bool lists_loaded = false;
@@ -641,29 +646,119 @@ public class Quill.DocumentView : Gtk.Box {
         copy_selection.begin (true);
     }
 
+    /** The text last put on the clipboard by this document, so a paste of it can keep full fidelity. */
+    private string? last_copied_text = null;
+
     private async void copy_selection (bool remove) {
         var result = yield run (remove ? "edit.cut" : "edit.copy");
-        var text = text_of (result);
-        if (text != null && text != "") {
-            get_clipboard ().set_text (text);
+        if (!result.ok || result.result == null) {
+            return;
         }
+        string? text = null;
+        string? html = null;
+        string? rtf = null;
+        try {
+            var parser = new Json.Parser ();
+            parser.load_from_data (result.result);
+            var o = parser.get_root ().get_object ();
+            text = o.get_string_member_with_default ("text", "");
+            html = o.has_member ("html") ? o.get_string_member ("html") : null;
+            rtf = o.has_member ("rtf") ? o.get_string_member ("rtf") : null;
+        } catch (Error e) {
+            debug ("bad copy result: %s", e.message);
+            return;
+        }
+        if (text == "") {
+            return;
+        }
+
+        // Offer every flavour the engine gave: other apps take the richest one they understand.
+        Gdk.ContentProvider[] providers = {};
+        providers += new Gdk.ContentProvider.for_bytes ("text/plain;charset=utf-8", new Bytes (text.data));
+        if (html != null) {
+            providers += new Gdk.ContentProvider.for_bytes ("text/html", new Bytes (html.data));
+        }
+        if (rtf != null) {
+            providers += new Gdk.ContentProvider.for_bytes ("text/rtf", new Bytes (rtf.data));
+            providers += new Gdk.ContentProvider.for_bytes ("application/rtf", new Bytes (rtf.data));
+        }
+        get_clipboard ().set_content (new Gdk.ContentProvider.union (providers));
+        last_copied_text = text;
     }
 
     public void paste () {
-        paste_clipboard.begin ();
+        paste_clipboard.begin (true);
     }
 
-    private async void paste_clipboard () {
+    /** Pastes the clipboard's text only, dropping its formatting. */
+    public void paste_as_text () {
+        paste_clipboard.begin (false);
+    }
+
+    private async string? read_flavour (string mime) {
+        var clipboard = get_clipboard ();
+        if (!clipboard.formats.contain_mime_type (mime)) {
+            return null;
+        }
         try {
-            var text = yield get_clipboard ().read_text_async (null);
-            if (text != null && text != "") {
-                var params = new Json.Builder ();
-                params.begin_object ().set_member_name ("text").add_string_value (text).end_object ();
-                yield run ("edit.paste", Json.to_string (params.get_root (), false));
+            string used;
+            var stream = yield clipboard.read_async ({ mime }, Priority.DEFAULT, null, out used);
+            var data = new ByteArray ();
+            while (true) {
+                var chunk = yield stream.read_bytes_async (65536, Priority.DEFAULT, null);
+                if (chunk.get_size () == 0) {
+                    break;
+                }
+                data.append (chunk.get_data ());
+                if (data.len > 64 * 1024 * 1024) {
+                    return null; // Not something to paste into a document.
+                }
             }
+            return (string) Bytes.unref_to_data (ByteArray.free_to_bytes ((owned) data));
+        } catch (Error e) {
+            debug ("clipboard %s: %s", mime, e.message);
+            return null;
+        }
+    }
+
+    private async void paste_clipboard (bool rich) {
+        string? text = null;
+        try {
+            text = yield get_clipboard ().read_text_async (null);
         } catch (Error e) {
             debug ("paste: %s", e.message);
         }
+
+        if (!rich) {
+            if (text != null && text != "") {
+                yield run ("edit.pasteText", json_text (text));
+            }
+            return;
+        }
+
+        var html = yield read_flavour ("text/html");
+        var rtf = html == null ? yield read_flavour ("text/rtf") : null;
+        if ((text == null || text == "") && html == null && rtf == null) {
+            return;
+        }
+
+        var b = new Json.Builder ();
+        b.begin_object ();
+        if (text != null) {
+            b.set_member_name ("text").add_string_value (text);
+        }
+        if (html != null) {
+            b.set_member_name ("html").add_string_value (html);
+        }
+        if (rtf != null) {
+            b.set_member_name ("rtf").add_string_value (rtf);
+        }
+        // What this document copied itself comes back with all its formatting.
+        if (text != null && text == last_copied_text) {
+            b.set_member_name ("privateClipboard").add_boolean_value (true);
+        }
+        b.end_object ();
+        yield run ("edit.paste", Json.to_string (b.get_root (), false));
     }
 
     private static string? text_of (Engine.Session.ExecResult result) {
@@ -732,8 +827,10 @@ public class Quill.DocumentView : Gtk.Box {
         find_text.begin (forward);
     }
 
-    public void show_find () {
+    public void show_find (bool with_replace = false) {
         search_bar.search_mode_enabled = true;
+        replace_toggle.active = with_replace || replace_toggle.active;
+        // Searching for what is selected is what people expect from Ctrl+F.
         search_entry.grab_focus ();
     }
 
@@ -761,10 +858,53 @@ public class Quill.DocumentView : Gtk.Box {
         arrows.append (previous);
         arrows.append (next);
 
-        var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
-        box.append (search_entry);
-        box.append (arrows);
-        box.append (search_status);
+        match_case = new Gtk.ToggleButton.with_label (_("Aa")) {
+            tooltip_text = _("Match Case")
+        };
+        match_case.update_property (Gtk.AccessibleProperty.LABEL, _("Match Case"), -1);
+        whole_word = new Gtk.ToggleButton.with_label (_("Words")) {
+            tooltip_text = _("Whole Words Only")
+        };
+        whole_word.update_property (Gtk.AccessibleProperty.LABEL, _("Whole Words Only"), -1);
+        var options = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
+        options.add_css_class ("linked");
+        options.append (match_case);
+        options.append (whole_word);
+
+        replace_toggle = new Gtk.ToggleButton () {
+            icon_name = "edit-find-replace-symbolic",
+            tooltip_markup = Application.accel_tooltip ("win.replace", _("Find and Replace"))
+        };
+        replace_toggle.update_property (Gtk.AccessibleProperty.LABEL, _("Find and Replace"), -1);
+
+        var find_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
+        find_row.append (search_entry);
+        find_row.append (arrows);
+        find_row.append (options);
+        find_row.append (replace_toggle);
+        find_row.append (search_status);
+
+        replace_entry = new Gtk.Entry () {
+            placeholder_text = _("Replace With"),
+            width_chars = 32
+        };
+        replace_entry.update_property (Gtk.AccessibleProperty.LABEL, _("Replace With"), -1);
+        var replace_one = new Gtk.Button.with_label (_("Replace"));
+        var replace_all = new Gtk.Button.with_label (_("Replace All"));
+        var replace_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
+        replace_row.append (replace_entry);
+        replace_row.append (replace_one);
+        replace_row.append (replace_all);
+
+        var replace_revealer = new Gtk.Revealer () {
+            child = replace_row,
+            reveal_child = false
+        };
+        replace_toggle.bind_property ("active", replace_revealer, "reveal-child");
+
+        var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 6);
+        box.append (find_row);
+        box.append (replace_revealer);
 
         search_bar = new Gtk.SearchBar () {
             child = box
@@ -775,8 +915,13 @@ public class Quill.DocumentView : Gtk.Box {
         search_entry.activate.connect (() => find_text.begin (true));
         next.clicked.connect (() => find_text.begin (true));
         previous.clicked.connect (() => find_text.begin (false));
+        match_case.toggled.connect (() => find_text.begin (true));
+        whole_word.toggled.connect (() => find_text.begin (true));
         search_entry.next_match.connect (() => find_text.begin (true));
         search_entry.previous_match.connect (() => find_text.begin (false));
+        replace_one.clicked.connect (() => replace.begin (false));
+        replace_all.clicked.connect (() => replace.begin (true));
+        replace_entry.activate.connect (() => replace.begin (false));
         search_bar.notify["search-mode-enabled"].connect (() => {
             if (!search_bar.search_mode_enabled) {
                 search_status.label = "";
@@ -786,24 +931,61 @@ public class Quill.DocumentView : Gtk.Box {
         return search_bar;
     }
 
+    /** JSON for the engine's find and replace commands: the text and the option toggles. */
+    private string find_params (bool with_replacement = false) {
+        var b = new Json.Builder ();
+        b.begin_object ();
+        b.set_member_name ("text").add_string_value (search_entry.text);
+        if (with_replacement) {
+            b.set_member_name ("with").add_string_value (replace_entry.text);
+        }
+        b.set_member_name ("matchCase").add_boolean_value (match_case.active);
+        b.set_member_name ("wholeWord").add_boolean_value (whole_word.active);
+        b.end_object ();
+        return Json.to_string (b.get_root (), false);
+    }
+
+    private static int int_member (string? json, string name, int fallback) {
+        if (json == null) {
+            return fallback;
+        }
+        try {
+            var parser = new Json.Parser ();
+            parser.load_from_data (json);
+            return (int) parser.get_root ().get_object ().get_int_member_with_default (name, fallback);
+        } catch (Error e) {
+            debug ("bad command result: %s", e.message);
+            return fallback;
+        }
+    }
+
+    private async void replace (bool everywhere) {
+        if (search_entry.text == "") {
+            return;
+        }
+        var result = yield run (everywhere ? "edit.replaceAll" : "edit.replace", find_params (true));
+        if (!result.ok) {
+            return;
+        }
+        if (everywhere) {
+            var n = int_member (result.result, "replaced", int_member (result.result, "count", 0));
+            search_status.label = n > 0 ? ngettext ("%d replaced", "%d replaced", n).printf (n) : _("No matches");
+        } else {
+            var left = int_member (result.result, "remaining", -1);
+            search_status.label = left >= 0 ? ngettext ("%d match left", "%d matches left", left).printf (left) : "";
+        }
+        announce (search_status.label, Gtk.AccessibleAnnouncementPriority.LOW);
+    }
+
     private async void find_text (bool forward) {
         var text = search_entry.text;
         if (text == "") {
             search_status.label = "";
             return;
         }
-        var params = json_text (text);
+        var params = find_params ();
         var counted = yield run ("edit.find", params, false);
-        int count = -1;
-        if (counted.ok && counted.result != null) {
-            var parser = new Json.Parser ();
-            try {
-                parser.load_from_data (counted.result);
-                count = (int) parser.get_root ().get_object ().get_int_member_with_default ("count", -1);
-            } catch (Error e) {
-                debug ("find result: %s", e.message);
-            }
-        }
+        int count = int_member (counted.ok ? counted.result : null, "count", -1);
         if (count == 0) {
             search_status.label = _("No matches");
             announce (search_status.label, Gtk.AccessibleAnnouncementPriority.MEDIUM);
@@ -816,12 +998,17 @@ public class Quill.DocumentView : Gtk.Box {
         yield run (forward ? "edit.findNext" : "edit.findPrevious", params);
     }
 
+    /** Jumps to a page (1-based). */
+    public void go_to_page (int page) {
+        run.begin ("edit.goto", "{\"page\":%d}".printf (page));
+    }
+
     // --- Formatting bar ---------------------------------------------------------------------
 
     private Gtk.Widget build_format_bar () {
         format_bar = new FormatBar ();
         format_bar.command.connect ((name, params_json) => {
-            run.begin (name, params_json, false);
+            send_format_command.begin (name, params_json);
         });
         format_bar.done.connect (() => scrolled.grab_focus ());
         format_revealer = new Gtk.Revealer () {
@@ -829,6 +1016,25 @@ public class Quill.DocumentView : Gtk.Box {
             reveal_child = false
         };
         return format_revealer;
+    }
+
+    private async void send_format_command (string name, string? params_json) {
+        var result = yield run (name, params_json, false);
+        if (name == "edit.formatPainter") {
+            // The engine says whether the brush is now armed; the next selection gets the format.
+            painter_armed = result.ok && result.result != null && result.result.contains ("\"active\":true");
+            format_bar.set_painter (painter_armed);
+        }
+    }
+
+    /** With the Format Painter armed, a finished selection receives the copied formatting. */
+    private void apply_painter () {
+        if (!painter_armed) {
+            return;
+        }
+        painter_armed = false;
+        format_bar.set_painter (false);
+        run.begin ("edit.pasteFormat", null, false);
     }
 
     /** Reflects the formatting at the caret in the toolbar. */
@@ -920,15 +1126,36 @@ public class Quill.DocumentView : Gtk.Box {
 
         var click = new Gtk.GestureClick () { button = Gdk.BUTTON_PRIMARY };
         click.pressed.connect (on_pressed);
-        click.released.connect (() => dragging = false);
+        click.released.connect (() => {
+            dragging = false;
+            apply_painter ();
+        });
         pages_box.add_controller (click);
 
         var drag = new Gtk.GestureDrag () { button = Gdk.BUTTON_PRIMARY };
         drag.drag_update.connect (on_drag_update);
-        drag.drag_end.connect (() => dragging = false);
+        drag.drag_end.connect (() => {
+            dragging = false;
+            apply_painter ();
+        });
         pages_box.add_controller (drag);
 
         pages_box.cursor = new Gdk.Cursor.from_name ("text", null);
+
+        // Text dropped from another app lands where it is dropped.
+        var drop = new Gtk.DropTarget (typeof (string), Gdk.DragAction.COPY);
+        drop.drop.connect ((value, x, y) => {
+            int page;
+            double px, py;
+            var text = value.get_string ();
+            var located = locate (x, y, out page, out px, out py);
+            if (edit_state == null || text == null || text == "" || !located) {
+                return false;
+            }
+            drop_text.begin (page, px, py, text);
+            return true;
+        });
+        pages_box.add_controller (drop);
     }
 
     private bool on_key_pressed (uint keyval, uint keycode, Gdk.ModifierType state) {
@@ -959,7 +1186,11 @@ public class Quill.DocumentView : Gtk.Box {
                     copy ();
                     return true;
                 case Gdk.Key.v:
-                    paste ();
+                    if (shift) {
+                        paste_as_text ();
+                    } else {
+                        paste ();
+                    }
                     return true;
                 case Gdk.Key.a:
                     select_all ();
@@ -1124,6 +1355,11 @@ public class Quill.DocumentView : Gtk.Box {
                 select_unit.begin (page, px, py, "select.paragraph");
                 break;
         }
+    }
+
+    private async void drop_text (int page, double px, double py, string text) {
+        yield run ("caret.set", point_params (page, px, py, false), false);
+        yield run ("text.insert", json_text (text));
     }
 
     private async void select_unit (int page, double px, double py, string command) {

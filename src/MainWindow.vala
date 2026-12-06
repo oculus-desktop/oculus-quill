@@ -129,6 +129,19 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         }, "welcome");
         stack.add_named (document_view, "document");
 
+        // Documents dropped on the window open, as if chosen in Open.
+        var file_drop = new Gtk.DropTarget (typeof (Gdk.FileList), Gdk.DragAction.COPY);
+        file_drop.drop.connect ((value, x, y) => {
+            var list = (Gdk.FileList) value.get_boxed ();
+            var files = list != null ? list.get_files () : null;
+            if (files == null || files.data == null) {
+                return false;
+            }
+            open_file (files.data);
+            return true;
+        });
+        stack.add_controller (file_drop);
+
         toast_overlay = new Adw.ToastOverlay () {
             child = stack
         };
@@ -215,6 +228,13 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         var find_previous = new SimpleAction ("find-previous", null);
         find_previous.activate.connect (() => document_view.find_next (false));
         add_action (find_previous);
+
+        var replace = new SimpleAction ("replace", null);
+        replace.activate.connect (() => document_view.show_find (true));
+        add_action (replace);
+        var goto_page = new SimpleAction ("goto-page", null);
+        goto_page.activate.connect (show_goto_page);
+        add_action (goto_page);
 
         var bold = new SimpleAction ("bold", null);
         bold.activate.connect (() => { if (!in_editable ()) document_view.toggle_bold (); });
@@ -537,6 +557,33 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             state != null && state.dirty ? _("Unsaved changes") : "", -1);
     }
 
+    private void show_goto_page () {
+        if (document_view.page_count == 0) {
+            return;
+        }
+        var spin = new Gtk.SpinButton.with_range (1, document_view.page_count, 1) {
+            value = document_view.current_page + 1,
+            activates_default = true
+        };
+        spin.update_property (Gtk.AccessibleProperty.LABEL, _("Page Number"), -1);
+        var dialog = new Adw.AlertDialog (_("Go to Page"),
+            ngettext ("This document has %d page.", "This document has %d pages.", document_view.page_count)
+                .printf (document_view.page_count)) {
+            extra_child = spin
+        };
+        dialog.add_response ("cancel", _("Cancel"));
+        dialog.add_response ("go", _("Go"));
+        dialog.set_response_appearance ("go", Adw.ResponseAppearance.SUGGESTED);
+        dialog.default_response = "go";
+        dialog.close_response = "cancel";
+        dialog.response.connect ((response) => {
+            if (response == "go") {
+                document_view.go_to_page ((int) spin.value);
+            }
+        });
+        dialog.present (this);
+    }
+
     private void show_preferences () {
         var dialog = new Adw.PreferencesDialog ();
         var page = new Adw.PreferencesPage ();
@@ -599,6 +646,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         editing.add (new Adw.ShortcutsItem (_("Cut"), "<Control>x"));
         editing.add (new Adw.ShortcutsItem (_("Copy"), "<Control>c"));
         editing.add (new Adw.ShortcutsItem (_("Paste"), "<Control>v"));
+        editing.add (new Adw.ShortcutsItem (_("Paste Text Only"), "<Control><Shift>v"));
         editing.add (new Adw.ShortcutsItem (_("Select All"), "<Control>a"));
         editing.add (new Adw.ShortcutsItem.from_action (_("Bold"), "win.bold"));
         editing.add (new Adw.ShortcutsItem.from_action (_("Italic"), "win.italic"));
@@ -618,6 +666,8 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
 
         var navigation = new Adw.ShortcutsSection (_("Find and View"));
         navigation.add (new Adw.ShortcutsItem.from_action (_("Find…"), "win.find"));
+        navigation.add (new Adw.ShortcutsItem.from_action (_("Find and Replace"), "win.replace"));
+        navigation.add (new Adw.ShortcutsItem.from_action (_("Go to Page…"), "win.goto-page"));
         navigation.add (new Adw.ShortcutsItem.from_action (_("Find Next"), "win.find-next"));
         navigation.add (new Adw.ShortcutsItem.from_action (_("Find Previous"), "win.find-previous"));
         navigation.add (new Adw.ShortcutsItem.from_action (_("Zoom In"), "win.zoom-in"));

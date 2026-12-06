@@ -429,3 +429,48 @@ fn print_style_and_font_lists() {
     eprintln!("FONTS keys {:?} n={}", fonts.as_object().map(|o| o.keys().cloned().collect::<Vec<_>>()), fonts["families"].as_array().map_or(0, |f| f.len()));
     eprintln!("FONTS first {}", fonts["families"].to_string().chars().take(300).collect::<String>());
 }
+
+/// The commands the Edit tier sends: find and replace, go to, rich paste, plain paste, format painter.
+#[test]
+fn edit_commands_find_replace_goto_paste_and_painter() {
+    let s = Session::sample();
+
+    // Find: a count, then Next moves a selection onto a match.
+    let found = s.ok("edit.find", json!({ "text": "the", "matchCase": false }));
+    let total = found["count"].as_u64().expect("count");
+    assert!(total > 0, "sample has no 'the': {found}");
+    s.ok("edit.findNext", json!({ "text": "the" }));
+    assert!(s.state()["has_selection"].as_bool().unwrap());
+
+    // Replace walks match by match; Replace All reports how many it changed.
+    let first = s.ok("edit.replace", json!({ "text": "the", "with": "THE" }));
+    eprintln!("replace -> {first}");
+    let all = s.ok("edit.replaceAll", json!({ "text": "the", "with": "THE", "matchCase": true }));
+    assert!(all["replaced"].as_u64().or(all["count"].as_u64()).is_some(), "replaceAll result: {all}");
+    let left = s.ok("edit.find", json!({ "text": "the", "matchCase": true }));
+    assert_eq!(left["count"].as_u64(), Some(0), "lower-case 'the' remains: {left}");
+    s.ok("edit.undo", json!({}));
+
+    // Go to a page.
+    s.ok("edit.goto", json!({ "page": 2 }));
+    assert_eq!(s.state()["caret"]["page"].as_u64(), Some(1));
+
+    // Rich paste keeps its formatting; paste-as-text does not.
+    s.ok("caret.set", json!({ "page": 0, "x": 150.0, "y": 300.0 }));
+    s.ok("edit.paste", json!({ "html": "<p><b>PastedBold</b></p>", "text": "PastedBold" }));
+    assert!(s.state()["dirty"].as_bool().unwrap());
+    s.ok("edit.pasteText", json!({ "text": "PlainPaste" }));
+
+    // Copy hands back plain text plus rich flavours.
+    s.ok("select.paragraph", json!({}));
+    let copied = s.ok("edit.copy", json!({}));
+    assert!(copied["text"].as_str().map_or(false, |t| !t.is_empty()));
+    assert!(copied["html"].is_string(), "no html flavour: {copied}");
+
+    // Format painter: arm it on a paragraph, apply it once to another.
+    s.ok("caret.set", json!({ "page": 0, "x": 150.0, "y": 300.0 }));
+    assert_eq!(s.ok("edit.formatPainter", json!({}))["active"], json!(true));
+    s.ok("edit.pasteFormat", json!({}));
+    // Used up: the next click arms it afresh rather than switching it off.
+    assert_eq!(s.ok("edit.formatPainter", json!({}))["active"], json!(true));
+}

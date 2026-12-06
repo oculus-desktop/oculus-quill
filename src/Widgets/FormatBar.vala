@@ -33,6 +33,7 @@ public class Quill.FormatBar : Gtk.Box {
     private Gtk.ColorDialogButton color_button;
     private Gtk.ToggleButton[] align_buttons = {};
     private const string[] ALIGNMENTS = { "left", "center", "right", "justify" };
+    private Gtk.ToggleButton painter_button;
     private Gtk.ToggleButton bullets_button;
     private Gtk.ToggleButton numbering_button;
 
@@ -190,7 +191,20 @@ public class Quill.FormatBar : Gtk.Box {
         spacing.update_property (Gtk.AccessibleProperty.LABEL, _("Line Spacing"), -1);
         wrap.append (spacing);
 
+        painter_button = new Gtk.ToggleButton () {
+            icon_name = "applications-graphics-symbolic",
+            tooltip_text = _("Copy Formatting: click it, then select the text to format"),
+            focus_on_click = false
+        };
+        painter_button.update_property (Gtk.AccessibleProperty.LABEL, _("Copy Formatting"), -1);
+        painter_button.toggled.connect (() => {
+            if (!syncing) {
+                command ("edit.formatPainter", null);
+            }
+        });
+
         var clean = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
+        clean.append (painter_button);
         var change_case = new Gtk.MenuButton () {
             label = _("Aa"),
             tooltip_text = _("Change Case"),
@@ -242,6 +256,13 @@ public class Quill.FormatBar : Gtk.Box {
         syncing = true;
         font_names.splice (0, font_names.get_n_items (), families);
         font_dropdown.selected = Gtk.INVALID_LIST_POSITION;
+        syncing = false;
+    }
+
+    /** Shows whether the format painter is armed. */
+    public void set_painter (bool armed) {
+        syncing = true;
+        painter_button.active = armed;
         syncing = false;
     }
 
