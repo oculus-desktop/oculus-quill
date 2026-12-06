@@ -405,6 +405,39 @@ void test_saving () {
     DirUtils.remove (dir); // best effort: leaves files; the temp dir is per-run
 }
 
+void test_object_selection () {
+    var app = shared_app ();
+    var win = new MainWindow (app);
+    win.default_width = 900;
+    win.default_height = 720;
+    app.add_window (win);
+    win.present ();
+    var view = win.document_view;
+    (win.lookup_action ("new") as SimpleAction).activate (null);
+    assert (wait_until (() => view.page_count >= 1 && view.edit_state != null));
+    view.click_page_at (0, 100, 100);
+    assert (wait_until (() => view.edit_state.has_caret));
+
+    view.run.begin ("insert.shape", "{\"kind\":\"rectangle\",\"width\":120,\"height\":70,\"fill\":\"3584E4\"}");
+    assert (wait_until (() => view.edit_state.object_selected));
+    var rect = view.edit_state.object_rect;
+    assert (rect.w > 100 && rect.w < 140 && rect.h > 55 && rect.h < 90);
+
+    // Clicking elsewhere clears it; clicking the object selects it again.
+    view.click_page_at (0, 500, 600);
+    assert (wait_until (() => !view.edit_state.object_selected));
+    view.click_at.begin (0, rect.x + 30, rect.y + 20);
+    assert (wait_until (() => view.edit_state.object_selected));
+    assert (wait_until (() => view.page_at (0).texture_revision == view.edit_state.revision));
+    spin (300);
+    screenshot (win, "20-object-selected.png");
+
+    // Moving it through the engine changes its bounds.
+    view.run.begin ("arrange.bounds", "{\"page\":0,\"x\":300,\"y\":300,\"width\":60,\"height\":40}");
+    assert (wait_until (() => view.edit_state.object_selected && view.edit_state.object_rect.w < 70));
+    win.force_close ();
+}
+
 void test_new_document () {
     var dir = DirUtils.make_tmp ("quill-ui-new-XXXXXX");
     var app = shared_app ();
@@ -542,6 +575,7 @@ int main (string[] args) {
     Test.add_func ("/ui/editing", test_editing);
     Test.add_func ("/ui/saving", test_saving);
     Test.add_func ("/ui/new-document", test_new_document);
+    Test.add_func ("/ui/object-selection", test_object_selection);
     Test.add_func ("/ui/about", test_about);
     Test.add_func ("/ui/store-screenshots", test_store_screenshots);
     return Test.run ();

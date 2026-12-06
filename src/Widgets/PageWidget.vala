@@ -87,6 +87,41 @@ public class Quill.PageWidget : Gtk.Widget {
         queue_draw ();
     }
 
+    private bool has_object = false;
+    private Engine.EditState.Rect object_rect;
+    private bool has_ghost = false;
+    private Engine.EditState.Rect ghost_rect;
+
+    /** Marks the selected object on this page (null clears), drawn with resize handles. */
+    public void set_object (Engine.EditState.Rect? rect) {
+        has_object = rect != null;
+        if (rect != null) {
+            object_rect = rect;
+        }
+        queue_draw ();
+    }
+
+    /** Shows where a dragged object would land (null clears). */
+    public void set_ghost (Engine.EditState.Rect? rect) {
+        has_ghost = rect != null;
+        if (rect != null) {
+            ghost_rect = rect;
+        }
+        queue_draw ();
+    }
+
+    /** The eight handle centres of an object's bounds, in points: corners and edge midpoints. */
+    public static void handle_points (Engine.EditState.Rect r, double[] xs, double[] ys) {
+        xs[0] = r.x;             ys[0] = r.y;
+        xs[1] = r.x + r.w / 2;   ys[1] = r.y;
+        xs[2] = r.x + r.w;       ys[2] = r.y;
+        xs[3] = r.x + r.w;       ys[3] = r.y + r.h / 2;
+        xs[4] = r.x + r.w;       ys[4] = r.y + r.h;
+        xs[5] = r.x + r.w / 2;   ys[5] = r.y + r.h;
+        xs[6] = r.x;             ys[6] = r.y + r.h;
+        xs[7] = r.x;             ys[7] = r.y + r.h / 2;
+    }
+
     public void set_caret_visible (bool visible) {
         if (caret_on != visible) {
             caret_on = visible;
@@ -142,7 +177,23 @@ public class Quill.PageWidget : Gtk.Widget {
         }
 
         // Selection: the accent colour, see-through so the text stays readable.
-        if (selection.length > 0) {
+        if (has_object) {
+            var accent = Adw.StyleManager.get_default ().get_accent_color ().to_rgba ();
+            var frame = Graphene.Rect ().init ((float) (object_rect.x * px_per_pt), (float) (object_rect.y * px_per_pt),
+                (float) (object_rect.w * px_per_pt), (float) (object_rect.h * px_per_pt));
+            var colors = new Gdk.RGBA[] { accent, accent, accent, accent };
+            var widths = new float[] { 2, 2, 2, 2 };
+            snapshot.append_border (Gsk.RoundedRect ().init_from_rect (frame, 0), widths, colors);
+            var xs = new double[8];
+            var ys = new double[8];
+            handle_points (object_rect, xs, ys);
+            var white = Gdk.RGBA () { red = 1, green = 1, blue = 1, alpha = 1 };
+            for (int i = 0; i < 8; i++) {
+                var box = Graphene.Rect ().init ((float) (xs[i] * px_per_pt) - 5, (float) (ys[i] * px_per_pt) - 5, 10, 10);
+                snapshot.append_color (white, box);
+                snapshot.append_border (Gsk.RoundedRect ().init_from_rect (box, 0), widths, colors);
+            }
+        } else if (selection.length > 0) {
             var accent = Adw.StyleManager.get_default ().get_accent_color ().to_rgba ();
             accent.alpha = 0.32f;
             foreach (var r in selection) {
@@ -152,7 +203,18 @@ public class Quill.PageWidget : Gtk.Widget {
             }
         }
 
-        if (has_caret && caret_on && selection.length == 0) {
+        if (has_ghost) {
+            var accent = Adw.StyleManager.get_default ().get_accent_color ().to_rgba ();
+            var frame = Graphene.Rect ().init ((float) (ghost_rect.x * px_per_pt), (float) (ghost_rect.y * px_per_pt),
+                (float) (ghost_rect.w * px_per_pt), (float) (ghost_rect.h * px_per_pt));
+            var fill = accent;
+            fill.alpha = 0.18f;
+            snapshot.append_color (fill, frame);
+            snapshot.append_border (Gsk.RoundedRect ().init_from_rect (frame, 0),
+                new float[] { 1, 1, 1, 1 }, new Gdk.RGBA[] { accent, accent, accent, accent });
+        }
+
+        if (has_caret && caret_on && selection.length == 0 && !has_object) {
             Graphene.Rect c;
             caret_rect (out c);
             // At least one device pixel wide, however far out the document is zoomed.

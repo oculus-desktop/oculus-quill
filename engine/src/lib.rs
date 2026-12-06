@@ -314,6 +314,22 @@ pub unsafe extern "C" fn qe_session_run(session: *mut QeSession, command: *const
         q.result = CString::new("{}").ok();
         return QE_OK;
     }
+    if command == "quill.selectObjectAt" {
+        let page = params.get("page").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let x = params.get("x").and_then(Value::as_f64).unwrap_or(0.0);
+        let y = params.get("y").and_then(Value::as_f64).unwrap_or(0.0);
+        let result = catch_unwind(AssertUnwindSafe(|| select_object_at(&mut q.session, page, x, y)));
+        return match result {
+            Ok(hit) => {
+                q.result = CString::new(json!({ "object": hit }).to_string()).ok();
+                QE_OK
+            }
+            Err(p) => {
+                q.set_error(panic_message(&p));
+                QE_EPANIC
+            }
+        };
+    }
     let (command, params) = match goto_block {
         Some(block) => {
             let n = q
@@ -372,6 +388,18 @@ pub unsafe extern "C" fn qe_session_state(session: *mut QeSession) -> *mut c_cha
     }
 }
 
+/// Selects the object (picture, shape, text box, chart…) a press at a point on a page grabs,
+/// inline or floating. Returns whether there was one; a miss leaves the selection alone.
+fn select_object_at(s: &mut Session, page: usize, x: f64, y: f64) -> bool {
+    let layout = s.layout();
+    let Some(hit) = layout.object_at(page, x as f32, y as f32, 4.0) else { return false };
+    let pos = hit.pos();
+    let end = wordcraft_engine::doc::Pos { off: pos.off + wordcraft_engine::doc::para::OBJ.len_utf8(), ..pos.clone() };
+    s.page_hint = hit.page;
+    s.sel = wordcraft_engine::Selection { anchor: pos, focus: end };
+    true
+}
+
 fn state_json(s: &mut Session) -> Value {
     let layout = s.layout();
     let hint = s.page_hint;
@@ -420,7 +448,22 @@ fn state_json(s: &mut Session) -> Value {
         total
     };
     let accessible = json!({ "text": text, "caret": caret_chars, "anchor": anchor_chars });
+    // A selection that is exactly one object: its bounds on its page, for handles and dragging.
+    let object = if collapsed {
+        Value::Null
+    } else {
+        let (a, b) = s.sel.ordered();
+        let one = a.path == b.path && a.story == b.story && b.off == a.off + wordcraft_engine::doc::para::OBJ.len_utf8();
+        match one.then(|| layout.object(&a, hint)).flatten() {
+            Some(h) => {
+                let r = h.bounds();
+                json!({"page": h.page, "x": r.x, "y": r.y, "w": r.w, "h": r.h})
+            }
+            None => Value::Null,
+        }
+    };
     json!({
+        "object": object,
         "accessible": accessible,
         "rev": s.rev(),
         "dirty": s.document_dirty(id),

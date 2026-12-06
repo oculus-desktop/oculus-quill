@@ -700,3 +700,26 @@ fn insert_equation_text_box_shape_and_chart() {
     assert!(s.state()["pages"].as_u64().unwrap() >= 5);
     assert!(s.run("insert.chart", json!({ "type": "nonsense" })).is_err(), "unknown chart type is an error");
 }
+
+#[test]
+fn clicking_an_object_selects_it_and_bounds_move_it() {
+    let s = Session::sample();
+    s.ok("caret.set", json!({ "page": 0, "x": 150.0, "y": 300.0 }));
+    s.ok("insert.shape", json!({ "kind": "rectangle", "width": 100, "height": 60, "fill": "3584E4" }));
+    s.ok("select.collapse", json!({ "end": true }));
+    assert_eq!(s.state()["has_selection"], false);
+    assert_eq!(s.ok("quill.selectObjectAt", json!({ "page": 0, "x": 5.0, "y": 5.0 }))["object"], false);
+    assert_eq!(s.state()["has_selection"], false, "a miss leaves the caret alone");
+    assert_eq!(s.ok("quill.selectObjectAt", json!({ "page": 0, "x": 200.0, "y": 325.0 }))["object"], true);
+    let st = s.state();
+    assert_eq!(st["selection"].as_array().unwrap().len(), 1);
+    assert_eq!(st["object"]["w"], 100.0);
+    s.ok("arrange.bounds", json!({ "page": 0, "x": 300.0, "y": 400.0, "width": 50.0, "height": 40.0 }));
+    // A moved object floats, and stays selected with its new bounds.
+    let moved = s.state();
+    assert_eq!(moved["object"]["w"], 50.0, "{moved}");
+    assert_eq!(moved["object"]["x"], 300.0);
+    // Floating objects are grabbed where they are drawn now.
+    s.ok("select.collapse", json!({ "end": true }));
+    assert_eq!(s.ok("quill.selectObjectAt", json!({ "page": 0, "x": 320.0, "y": 420.0 }))["object"], true);
+}

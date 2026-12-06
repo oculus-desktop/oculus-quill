@@ -71,6 +71,11 @@ public class Quill.DocumentView : Gtk.Box {
     private bool dragging = false;
     private bool drag_in_flight = false;
     private bool drag_dirty = false;
+    // Dragging a selected object: 0 none, 1 move, 2 resize (by handle).
+    private int object_drag = 0;
+    private int object_handle = 0;
+    private Engine.EditState.Rect object_start;
+    private Engine.EditState.Rect object_now;
     private double drag_off_x;
     private double drag_off_y;
 
@@ -553,6 +558,11 @@ public class Quill.DocumentView : Gtk.Box {
                 if (r.page == i) {
                     rects += r;
                 }
+            }
+            if (state.object_selected && state.object_rect.page == i) {
+                pages[i].set_object (state.object_rect);
+            } else {
+                pages[i].set_object (null);
             }
             if (state.has_caret && state.caret.page == i) {
                 pages[i].set_selection_state (state.caret, rects);
@@ -1221,6 +1231,9 @@ public class Quill.DocumentView : Gtk.Box {
         drag.drag_update.connect (on_drag_update);
         drag.drag_end.connect (() => {
             dragging = false;
+            if (object_drag != 0) {
+                finish_object_drag.begin ();
+            }
             apply_painter ();
         });
         pages_box.add_controller (drag);
@@ -1428,10 +1441,16 @@ public class Quill.DocumentView : Gtk.Box {
         press_x = x;
         press_y = y;
         dragging = n_press == 1;
+        object_drag = 0;
+
+        if (n_press == 1 && !shift && begin_object_drag (page, px, py)) {
+            dragging = false;
+            return;
+        }
 
         switch (n_press) {
             case 1:
-                run.begin ("caret.set", point_params (page, px, py, shift), false);
+                click_text_or_object.begin (page, px, py, shift);
                 break;
             case 2:
                 select_unit.begin (page, px, py, "select.word");
@@ -1440,6 +1459,101 @@ public class Quill.DocumentView : Gtk.Box {
                 select_unit.begin (page, px, py, "select.paragraph");
                 break;
         }
+    }
+
+    /** A click selects the object under it if there is one, and otherwise places the caret. */
+    private async void click_text_or_object (int page, double px, double py, bool shift) {
+        if (!shift) {
+            var hit = yield run ("quill.selectObjectAt", point_params (page, px, py, false), false);
+            if (hit.ok && hit.result != null && hit.result.contains ("true")) {
+                dragging = false;
+                return;
+            }
+        }
+        yield run ("caret.set", point_params (page, px, py, shift), false);
+    }
+
+    /** A press on the selected object's handle resizes it, and on its body moves it. */
+    private bool begin_object_drag (int page, double px, double py) {
+        var state = edit_state;
+        if (state == null || !state.object_selected || state.object_rect.page != page) {
+            return false;
+        }
+        var r = state.object_rect;
+        var px_per_pt = zoom * 96.0 / 72.0;
+        var xs = new double[8];
+        var ys = new double[8];
+        PageWidget.handle_points (r, xs, ys);
+        for (int i = 0; i < 8; i++) {
+            if (Math.fabs (xs[i] - px) * px_per_pt <= 7 && Math.fabs (ys[i] - py) * px_per_pt <= 7) {
+                object_drag = 2;
+                object_handle = i;
+                object_start = r;
+                object_now = r;
+                return true;
+            }
+        }
+        if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) {
+            object_drag = 1;
+            object_start = r;
+            object_now = r;
+            return true;
+        }
+        return false;
+    }
+
+    private void update_object_drag (double offset_x, double offset_y) {
+        var px_per_pt = zoom * 96.0 / 72.0;
+        var dx = offset_x / px_per_pt;
+        var dy = offset_y / px_per_pt;
+        var r = object_start;
+        double left = r.x;
+        double top = r.y;
+        double right = r.x + r.w;
+        double bottom = r.y + r.h;
+        if (object_drag == 1) {
+            left += dx; right += dx; top += dy; bottom += dy;
+        } else {
+            // Handles run clockwise from the top left: corners and edge midpoints.
+            var h = object_handle;
+            if (h == 0 || h == 6 || h == 7) { left += dx; }
+            if (h == 2 || h == 3 || h == 4) { right += dx; }
+            if (h == 0 || h == 1 || h == 2) { top += dy; }
+            if (h == 4 || h == 5 || h == 6) { bottom += dy; }
+        }
+        if (right - left < 6) {
+            if (object_handle == 0 || object_handle == 6 || object_handle == 7) { left = right - 6; } else { right = left + 6; }
+        }
+        if (bottom - top < 6) {
+            if (object_handle == 0 || object_handle == 1 || object_handle == 2) { top = bottom - 6; } else { bottom = top + 6; }
+        }
+        object_now = Engine.EditState.Rect () { page = r.page, x = left, y = top, w = right - left, h = bottom - top };
+        if (r.page < pages.length) {
+            pages[r.page].set_ghost (object_now);
+        }
+    }
+
+    private async void finish_object_drag () {
+        var mode = object_drag;
+        object_drag = 0;
+        if (object_start.page < pages.length) {
+            pages[object_start.page].set_ghost (null);
+        }
+        var r = object_now;
+        if (Math.fabs (r.x - object_start.x) < 0.5 && Math.fabs (r.y - object_start.y) < 0.5
+            && Math.fabs (r.w - object_start.w) < 0.5 && Math.fabs (r.h - object_start.h) < 0.5) {
+            return;
+        }
+        var b = new Json.Builder ();
+        b.begin_object ()
+            .set_member_name ("page").add_int_value (r.page)
+            .set_member_name ("x").add_double_value (r.x)
+            .set_member_name ("y").add_double_value (r.y);
+        if (mode == 2) {
+            b.set_member_name ("width").add_double_value (r.w).set_member_name ("height").add_double_value (r.h);
+        }
+        b.end_object ();
+        yield run ("arrange.bounds", Json.to_string (b.get_root (), false), false);
     }
 
     private async void drop_text (int page, double px, double py, string text) {
@@ -1459,6 +1573,10 @@ public class Quill.DocumentView : Gtk.Box {
     }
 
     private void on_drag_update (double offset_x, double offset_y) {
+        if (object_drag != 0) {
+            update_object_drag (offset_x, offset_y);
+            return;
+        }
         if (!dragging || edit_state == null) {
             return;
         }
@@ -1529,6 +1647,11 @@ public class Quill.DocumentView : Gtk.Box {
     /** Simulates a click on page `index` at a point in points (tests). */
     public void click_page_at (int index, double pt_x, double pt_y, bool extend = false) {
         run.begin ("caret.set", point_params (index, pt_x, pt_y, extend), false);
+    }
+
+    /** Clicks a point on a page the way the mouse does: an object there is selected (tests). */
+    public async void click_at (int index, double pt_x, double pt_y) {
+        yield click_text_or_object (index, pt_x, pt_y, false);
     }
 
     /** Feeds a key through the same handler the key controller uses (tests). */

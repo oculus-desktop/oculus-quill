@@ -68,6 +68,10 @@ public class Quill.Engine.EditState : Object {
     public string accessible_text { get; private set; default = ""; }
     public uint accessible_caret { get; private set; }
     public uint accessible_anchor { get; private set; }
+    /** True when exactly one object (picture, shape, text box, chart…) is selected. */
+    public bool object_selected { get; private set; }
+    /** The selected object's bounds on its page; meaningful when `object_selected`. */
+    public Rect object_rect { get; private set; }
 
     /** Parses the engine's state JSON; null if it is malformed. */
     public static EditState? parse (string json) {
@@ -145,6 +149,17 @@ public class Quill.Engine.EditState : Object {
             s.accessible_text = string_member (a, "text") ?? "";
             s.accessible_caret = (uint) a.get_int_member_with_default ("caret", 0);
             s.accessible_anchor = (uint) a.get_int_member_with_default ("anchor", 0);
+        }
+        if (o.has_member ("object") && o.get_member ("object").get_node_type () == Json.NodeType.OBJECT) {
+            var r = o.get_object_member ("object");
+            s.object_selected = true;
+            s.object_rect = Rect () {
+                page = (int) r.get_int_member_with_default ("page", 0),
+                x = r.get_double_member_with_default ("x", 0),
+                y = r.get_double_member_with_default ("y", 0),
+                w = r.get_double_member_with_default ("w", 0),
+                h = r.get_double_member_with_default ("h", 0)
+            };
         }
         if (o.has_member ("paragraph") && o.get_member ("paragraph").get_node_type () == Json.NodeType.OBJECT) {
             var p = o.get_object_member ("paragraph");
