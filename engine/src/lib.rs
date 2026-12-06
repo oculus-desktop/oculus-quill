@@ -406,7 +406,22 @@ fn state_json(s: &mut Session) -> Value {
     });
     let paragraph = paragraph_state(s);
     let in_table = s.sel.focus.path.0.len() > 1;
+    // The paragraph at the caret, for assistive technology: its text and where the caret and the
+    // selection's other end sit in it, in characters (the engine counts bytes).
+    let text = paragraph["text"].as_str().unwrap_or("").to_string();
+    let chars = |off: usize| text.get(..off.min(text.len())).map_or_else(|| text.chars().count(), |p| p.chars().count());
+    let total = text.chars().count();
+    let caret_chars = chars(s.sel.focus.off);
+    let anchor_chars = if s.sel.anchor.path == s.sel.focus.path {
+        chars(s.sel.anchor.off)
+    } else if s.sel.anchor < s.sel.focus {
+        0
+    } else {
+        total
+    };
+    let accessible = json!({ "text": text, "caret": caret_chars, "anchor": anchor_chars });
     json!({
+        "accessible": accessible,
         "rev": s.rev(),
         "dirty": s.document_dirty(id),
         "pages": layout.pages.len(),
@@ -449,6 +464,7 @@ fn paragraph_state(s: &mut Session) -> Value {
         "outline_level": r["outlineLevel"],
         "list": r["numbering"].is_object() && r["numbering"]["num"].as_u64().unwrap_or(0) != 0,
         "list_level": r["numbering"]["level"],
+        "text": v["paragraph"]["text"],
         "style": if r["style"].is_string() { r["style"].clone() } else { v["paragraph"]["props"]["style"].clone() },
     })
 }

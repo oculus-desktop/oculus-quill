@@ -64,6 +64,10 @@ public class Quill.Engine.EditState : Object {
     public string? paragraph_style { get; private set; }
     /** The caret is inside a table cell. */
     public bool in_table { get; private set; }
+    /** The paragraph at the caret, with the caret and selection anchor in it, in characters. */
+    public string accessible_text { get; private set; default = ""; }
+    public uint accessible_caret { get; private set; }
+    public uint accessible_anchor { get; private set; }
 
     /** Parses the engine's state JSON; null if it is malformed. */
     public static EditState? parse (string json) {
@@ -136,6 +140,12 @@ public class Quill.Engine.EditState : Object {
         }
 
         s.in_table = o.get_boolean_member_with_default ("in_table", false);
+        if (o.has_member ("accessible") && o.get_member ("accessible").get_node_type () == Json.NodeType.OBJECT) {
+            var a = o.get_object_member ("accessible");
+            s.accessible_text = string_member (a, "text") ?? "";
+            s.accessible_caret = (uint) a.get_int_member_with_default ("caret", 0);
+            s.accessible_anchor = (uint) a.get_int_member_with_default ("anchor", 0);
+        }
         if (o.has_member ("paragraph") && o.get_member ("paragraph").get_node_type () == Json.NodeType.OBJECT) {
             var p = o.get_object_member ("paragraph");
             s.paragraph_align = string_member (p, "align") ?? "left";

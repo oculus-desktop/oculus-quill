@@ -643,3 +643,16 @@ fn references_footnote_endnote_toc_caption_and_fields() {
     s.ok("references.removeToc", json!({}));
     assert!(s.state()["pages"].as_u64().unwrap() >= 1);
 }
+
+#[test]
+fn state_exposes_paragraph_text_and_caret_for_assistive_technology() {
+    let s = Session::sample();
+    s.ok("select.all", json!({}));
+    s.type_text("héllo wörld");
+    let st = s.state();
+    assert_eq!(st["accessible"]["text"], "héllo wörld");
+    assert_eq!(st["accessible"]["caret"], 11, "characters, not bytes");
+    s.ok("caret.left", json!({}));
+    s.ok("caret.left", json!({}));
+    assert_eq!(s.state()["accessible"]["caret"], 9);
+}

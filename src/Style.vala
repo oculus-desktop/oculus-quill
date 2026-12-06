@@ -14,12 +14,12 @@ namespace Quill.Style {
                             0 6px 18px alpha(black, 0.16);
             }
 
-            scrolledwindow.quill-canvas {
+            .quill-canvas {
                 background-color: alpha(currentColor, 0.06);
             }
 
             /* Keyboard focus on the document is visible, as it is on any other control. */
-            scrolledwindow.quill-canvas:focus-visible {
+            .quill-canvas:focus-visible {
                 outline: 2px solid @accent_color;
                 outline-offset: -2px;
             }

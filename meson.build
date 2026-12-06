@@ -40,6 +40,7 @@ app_sources = files(
     'src/Widgets/NavigationPane.vala',
     'src/Widgets/InsertDialogs.vala',
     'src/Widgets/PageWidget.vala',
+    'src/Widgets/TextCanvas.vala',
     'src/Widgets/ViewMath.vala',
 )
 

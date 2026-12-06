@@ -33,6 +33,7 @@ public class Quill.DocumentView : Gtk.Box {
     public Engine.EditState? edit_state { get; private set; }
 
     private Gtk.ScrolledWindow scrolled;
+    private TextCanvas canvas;
     private Gtk.Box pages_box;
     private Granite.OverlayBar page_bar;
     private Gtk.Stack content_stack;
@@ -98,7 +99,7 @@ public class Quill.DocumentView : Gtk.Box {
             hscrollbar_policy = Gtk.PolicyType.AUTOMATIC,
             vscrollbar_policy = Gtk.PolicyType.AUTOMATIC
         };
-        scrolled.add_css_class ("quill-canvas");
+        canvas = new TextCanvas (scrolled);
 
         var spinner = new Gtk.Spinner () {
             spinning = true,
@@ -108,7 +109,7 @@ public class Quill.DocumentView : Gtk.Box {
             valign = Gtk.Align.CENTER
         };
         content_stack = new Gtk.Stack ();
-        content_stack.add_named (scrolled, "pages");
+        content_stack.add_named (canvas, "pages");
         content_stack.add_named (spinner, "loading");
         content_stack.visible_child_name = "pages";
         content_stack.vexpand = true;
@@ -196,12 +197,15 @@ public class Quill.DocumentView : Gtk.Box {
         }
 
         edit_state = result.state;
+        if (edit_state != null) {
+            canvas.sync (edit_state.accessible_text, edit_state.accessible_caret, edit_state.accessible_anchor);
+        }
         load (result.sizes);
         load_pickers.begin ();
         update_cursor ();
         sync_format ();
         edit_state_changed ();
-        scrolled.grab_focus ();
+        canvas.grab_focus ();
         return null;
     }
 
@@ -483,6 +487,7 @@ public class Quill.DocumentView : Gtk.Box {
     private void apply_state (Engine.EditState state, Engine.Session.PageSize[]? new_sizes, bool reveal) {
         var old = edit_state;
         edit_state = state;
+        canvas.sync (state.accessible_text, state.accessible_caret, state.accessible_anchor);
 
         if (new_sizes != null) {
             resize_pages (new_sizes);
@@ -519,6 +524,10 @@ public class Quill.DocumentView : Gtk.Box {
         }
         pages = list;
         sizes = new_sizes;
+        for (int i = 0; i < list.length; i++) {
+            list[i].update_property (Gtk.AccessibleProperty.LABEL,
+                _("Page %d of %d").printf (i + 1, list.length), -1);
+        }
         apply_zoom_sizes ();
         update_status ();
         state_changed ();
@@ -554,7 +563,7 @@ public class Quill.DocumentView : Gtk.Box {
             Source.remove (blink_source);
             blink_source = 0;
         }
-        if (edit_state == null || !edit_state.has_caret || !scrolled.has_focus) {
+        if (edit_state == null || !edit_state.has_caret || !canvas.has_focus) {
             // An unfocused editor shows a steady caret, as other GTK text views do.
             return;
         }
@@ -959,7 +968,7 @@ public class Quill.DocumentView : Gtk.Box {
         search_bar.notify["search-mode-enabled"].connect (() => {
             if (!search_bar.search_mode_enabled) {
                 search_status.label = "";
-                scrolled.grab_focus ();
+                canvas.grab_focus ();
             }
         });
         return search_bar;
@@ -1055,7 +1064,7 @@ public class Quill.DocumentView : Gtk.Box {
 
     /** Jumps to a page (1-based). */
     public void grab_focus_canvas () {
-        scrolled.grab_focus ();
+        canvas.grab_focus ();
     }
 
     public void go_to_page (int page) {
@@ -1069,7 +1078,7 @@ public class Quill.DocumentView : Gtk.Box {
         format_bar.command.connect ((name, params_json) => {
             send_format_command.begin (name, params_json);
         });
-        format_bar.done.connect (() => scrolled.grab_focus ());
+        format_bar.done.connect (() => canvas.grab_focus ());
         format_revealer = new Gtk.Revealer () {
             child = format_bar,
             reveal_child = false
@@ -1166,7 +1175,7 @@ public class Quill.DocumentView : Gtk.Box {
         };
         keys.set_im_context (im);
         keys.key_pressed.connect (on_key_pressed);
-        scrolled.add_controller (keys);
+        canvas.add_controller (keys);
 
         var focus = new Gtk.EventControllerFocus ();
         focus.enter.connect (() => {
@@ -1181,7 +1190,7 @@ public class Quill.DocumentView : Gtk.Box {
                 page.set_caret_visible (true);
             }
         });
-        scrolled.add_controller (focus);
+        canvas.add_controller (focus);
 
         var click = new Gtk.GestureClick () { button = Gdk.BUTTON_PRIMARY };
         click.pressed.connect (on_pressed);
@@ -1393,7 +1402,7 @@ public class Quill.DocumentView : Gtk.Box {
         if (edit_state == null) {
             return;
         }
-        scrolled.grab_focus ();
+        canvas.grab_focus ();
 
         int page;
         double px, py;
@@ -1563,7 +1572,7 @@ public class Quill.DocumentView : Gtk.Box {
         if (edit_state == null) {
             return;
         }
-        scrolled.grab_focus ();
+        canvas.grab_focus ();
         int page;
         double px, py;
         if (!locate (x, y, out page, out px, out py)) {
