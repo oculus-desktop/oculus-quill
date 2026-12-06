@@ -181,4 +181,73 @@ namespace Quill.InsertDialogs {
             }
         }
     }
+
+    /** Footnote or endnote: the note's text. */
+    public void note (DocumentView view, Gtk.Widget parent, bool endnote) {
+        var text = new Gtk.Entry () {
+            placeholder_text = endnote ? _("Endnote text") : _("Footnote text"),
+            activates_default = true
+        };
+        text.update_property (Gtk.AccessibleProperty.LABEL, endnote ? _("Endnote Text") : _("Footnote Text"), -1);
+        var dialog = build (endnote ? _("Insert Endnote") : _("Insert Footnote"), null, _("Insert"), text);
+        dialog.response.connect ((response) => {
+            if (response == "ok") {
+                view.run.begin (endnote ? "references.endnote" : "references.footnote",
+                    json_object ({ "text" }, { text.text }));
+            }
+        });
+        dialog.present (parent);
+        text.grab_focus ();
+    }
+
+    /** Table of Contents: depth and title; inserting again replaces an existing table. */
+    public void table_of_contents (DocumentView view, Gtk.Widget parent) {
+        var levels = new Gtk.SpinButton.with_range (1, 9, 1) { value = 3 };
+        levels.update_property (Gtk.AccessibleProperty.LABEL, _("Heading Levels"), -1);
+        var title = new Gtk.Entry () { text = _("Contents"), activates_default = true };
+        title.update_property (Gtk.AccessibleProperty.LABEL, _("Title"), -1);
+        var numbers = new Gtk.CheckButton.with_label (_("Show page numbers")) { active = true };
+
+        var grid = new Gtk.Grid () { row_spacing = 6, column_spacing = 12, halign = Gtk.Align.CENTER };
+        grid.attach (new Gtk.Label (_("Title")) { halign = Gtk.Align.START }, 0, 0);
+        grid.attach (title, 1, 0);
+        grid.attach (new Gtk.Label (_("Levels")) { halign = Gtk.Align.START }, 0, 1);
+        grid.attach (levels, 1, 1);
+        grid.attach (numbers, 0, 2, 2);
+
+        var dialog = build (_("Table of Contents"), _("Built from the document’s headings."), _("Insert"), grid);
+        dialog.response.connect ((response) => {
+            if (response == "ok") {
+                var b = new Json.Builder ();
+                b.begin_object ()
+                    .set_member_name ("levels").add_int_value ((int) levels.value)
+                    .set_member_name ("title").add_string_value (title.text)
+                    .set_member_name ("pageNumbers").add_boolean_value (numbers.active)
+                    .end_object ();
+                view.run.begin ("references.toc", Json.to_string (b.get_root (), false));
+            }
+        });
+        dialog.present (parent);
+    }
+
+    /** Insert Caption: a label (Figure, Table, Equation) and its text. */
+    public void caption (DocumentView view, Gtk.Widget parent) {
+        string[] labels = { "Figure", "Table", "Equation" };
+        var label = new Gtk.DropDown.from_strings ({ _("Figure"), _("Table"), _("Equation") });
+        label.update_property (Gtk.AccessibleProperty.LABEL, _("Label"), -1);
+        var text = new Gtk.Entry () { placeholder_text = _("Caption text"), activates_default = true };
+        text.update_property (Gtk.AccessibleProperty.LABEL, _("Caption Text"), -1);
+        var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 6);
+        box.append (label);
+        box.append (text);
+        var dialog = build (_("Insert Caption"), null, _("Insert"), box);
+        dialog.response.connect ((response) => {
+            if (response == "ok") {
+                view.run.begin ("references.caption",
+                    json_object ({ "label", "text" }, { labels[label.selected], text.text }));
+            }
+        });
+        dialog.present (parent);
+        text.grab_focus ();
+    }
 }

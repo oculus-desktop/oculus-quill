@@ -348,6 +348,22 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         var new_comment = new SimpleAction ("new-comment", null);
         new_comment.activate.connect (show_new_comment);
         add_action (new_comment);
+        var footnote = new SimpleAction ("insert-footnote", null);
+        footnote.activate.connect (() => InsertDialogs.note (document_view, this, false));
+        add_action (footnote);
+        var endnote = new SimpleAction ("insert-endnote", null);
+        endnote.activate.connect (() => InsertDialogs.note (document_view, this, true));
+        add_action (endnote);
+        var toc = new SimpleAction ("insert-toc", null);
+        toc.activate.connect (() => InsertDialogs.table_of_contents (document_view, this));
+        add_action (toc);
+        var caption = new SimpleAction ("insert-caption", null);
+        caption.activate.connect (() => InsertDialogs.caption (document_view, this));
+        add_action (caption);
+        add_review_action ("update-toc", "references.updateToc");
+        add_review_action ("remove-toc", "references.removeToc");
+        add_review_action ("update-fields", "references.updateFields");
+        add_review_action ("next-footnote", "references.nextFootnote");
         var goto_page = new SimpleAction ("goto-page", null);
         goto_page.activate.connect (show_goto_page);
         add_action (goto_page);
@@ -477,6 +493,19 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         view_section.append (_("Page Setup…"), "win.page-setup");
         view_section.append (_("Word Count"), "win.word-count");
         menu.append_section (null, view_section);
+
+        var references_section = new Menu ();
+        var references = new Menu ();
+        references.append (_("Insert Footnote…"), "win.insert-footnote");
+        references.append (_("Insert Endnote…"), "win.insert-endnote");
+        references.append (_("Next Footnote"), "win.next-footnote");
+        references.append (_("Insert Table of Contents…"), "win.insert-toc");
+        references.append (_("Update Table of Contents"), "win.update-toc");
+        references.append (_("Remove Table of Contents"), "win.remove-toc");
+        references.append (_("Insert Caption…"), "win.insert-caption");
+        references.append (_("Update Fields"), "win.update-fields");
+        references_section.append_submenu (_("References"), references);
+        menu.append_section (null, references_section);
 
         var review_section = new Menu ();
         var review = new Menu ();

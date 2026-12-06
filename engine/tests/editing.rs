@@ -621,3 +621,25 @@ fn recovery_copy_save_leaves_the_document_dirty_and_unnamed() {
     assert_eq!(after["path"], before["path"]);
     let _ = std::fs::remove_file(path);
 }
+
+#[test]
+fn references_footnote_endnote_toc_caption_and_fields() {
+    let s = Session::sample();
+    let words = s.ok("review.wordCount", json!({}))["words"].as_u64().unwrap();
+    s.ok("caret.set", json!({ "page": 0, "x": 150.0, "y": 300.0 }));
+    s.ok("references.footnote", json!({ "text": "A footnote." }));
+    s.ok("references.endnote", json!({ "text": "An endnote." }));
+    s.ok("references.nextFootnote", json!({}));
+    s.ok("references.notes", json!({}));
+    s.ok("select.all", json!({}));
+    s.ok("select.collapse", json!({}));
+    s.ok("caret.set", json!({ "page": 0, "x": 100.0, "y": 120.0 }));
+    s.ok("references.toc", json!({ "levels": 3, "title": "Contents" }));
+    let with_toc = s.ok("review.wordCount", json!({}))["words"].as_u64().unwrap();
+    assert!(with_toc > words, "the table of contents adds text");
+    s.ok("references.updateToc", json!({}));
+    s.ok("references.caption", json!({ "label": "Figure", "text": "A caption" }));
+    s.ok("references.updateFields", json!({ "all": true }));
+    s.ok("references.removeToc", json!({}));
+    assert!(s.state()["pages"].as_u64().unwrap() >= 1);
+}

@@ -89,8 +89,9 @@ public class Quill.Application : Gtk.Application {
         set_accels_for_action ("win.insert-page-break", { "<Control>Return" });
         set_accels_for_action ("win.replace", { "<Control>h" });
         set_accels_for_action ("win.goto-page", { "<Control><Alt>g" });
+        set_accels_for_action ("win.update-fields", { "F9" });
         set_accels_for_action ("win.print", { "<Control>p" });
-        set_accels_for_action ("win.navigation", { "F9" });
+        set_accels_for_action ("win.navigation", { "F8" });
         set_accels_for_action ("win.track-changes", { "<Control><Shift>e" });
         set_accels_for_action ("win.new-comment", { "<Control><Alt>m" });
         set_accels_for_action ("win.paragraph-marks", { "<Control><Shift>8" });
