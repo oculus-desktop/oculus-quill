@@ -50,6 +50,21 @@ void screenshot (Gtk.Window window, string name) {
     print ("screenshot: %s (%dx%d)\n", path, texture.width, texture.height);
 }
 
+Quill.Application? the_app = null;
+
+// One application per process: a second one with the same id would not register.
+Quill.Application shared_app () {
+    if (the_app == null) {
+        the_app = new Quill.Application ();
+        try {
+            the_app.register (null);
+        } catch (Error e) {
+            error ("register: %s", e.message);
+        }
+    }
+    return the_app;
+}
+
 bool has_texture (DocumentView view, int index) {
     var page = view.page_at (index);
     return page != null && page.texture != null;
@@ -59,12 +74,7 @@ void test_open_zoom_scroll () {
     var fixture = Environment.get_variable ("QUILL_FIXTURE");
     assert (fixture != null);
 
-    var app = new Quill.Application ();
-    try {
-        app.register (null);
-    } catch (Error e) {
-        error ("register: %s", e.message);
-    }
+    var app = shared_app ();
 
     var win = new MainWindow (app);
     win.default_width = 900;
@@ -155,6 +165,140 @@ void test_open_zoom_scroll () {
     win.close ();
 }
 
+Quill.MainWindow open_fixture () {
+    var fixture = Environment.get_variable ("QUILL_FIXTURE");
+    assert (fixture != null);
+    var app = shared_app ();
+    var win = new MainWindow (app);
+    win.default_width = 900;
+    win.default_height = 720;
+    app.add_window (win);
+    win.present ();
+    var view = win.document_view;
+    win.open_file (File.new_for_path (fixture));
+    assert (wait_until (() => view.page_count == 5));
+    assert (wait_until (() => has_texture (view, 0)));
+    return win;
+}
+
+void test_editing () {
+    var win = open_fixture ();
+    var view = win.document_view;
+
+    // Just opened: clean, with a caret, nothing to undo.
+    assert (view.edit_state != null);
+    assert (!view.edit_state.dirty);
+    assert (view.edit_state.has_caret);
+    assert (!view.edit_state.can_undo);
+    assert (win.title == "sample.docx");
+    uint64 rev0 = view.edit_state.revision;
+    var first = view.page_at (0);
+    assert (first.texture_revision == rev0);
+
+    // --- clicking puts the caret there ---------------------------------------------------------
+    view.click_page_at (0, 150, 160);
+    assert (wait_until (() => view.edit_state.caret.y > 100 && view.edit_state.caret.y < 220));
+    var caret_y = view.edit_state.caret.y;
+    assert (view.edit_state.revision == rev0); // moving the caret is not an edit
+    double vx, vy;
+    assert (view.caret_point_in_view (out vx, out vy));
+    assert (vx > 0 && vy > 0);
+
+    // --- typing (as the input method commits it) -----------------------------------------------
+    view.commit_text ("Quill types. ");
+    assert (wait_until (() => view.edit_state.dirty));
+    assert (win.title.has_prefix ("• "));
+    assert (view.edit_state.can_undo);
+    assert (view.edit_state.revision > rev0);
+    // The page repaints with the new text: the stale raster is replaced by one of the new revision.
+    assert (wait_until (() => view.page_at (0).texture_revision == view.edit_state.revision));
+    spin (200);
+    screenshot (win, "10-typed.png");
+
+    // --- keys go through the same handler as real key presses ----------------------------------
+    var x_before = view.edit_state.caret.x;
+    assert (view.press_key (Gdk.Key.Left));
+    assert (wait_until (() => view.edit_state.caret.x < x_before));
+    assert (view.press_key (Gdk.Key.Right));
+    assert (wait_until (() => view.edit_state.caret.x >= x_before - 0.01));
+
+    // Shift+Left extends a selection, which the page draws.
+    assert (view.press_key (Gdk.Key.Left, Gdk.ModifierType.SHIFT_MASK));
+    assert (wait_until (() => view.edit_state.has_selection));
+    assert (view.edit_state.selection.length >= 1);
+
+    // --- formatting ----------------------------------------------------------------------------
+    // (The sample's first paragraph is a bold heading, so the toggle turns bold off here.)
+    var was_bold = view.edit_state.bold;
+    assert (view.press_key (Gdk.Key.b, Gdk.ModifierType.CONTROL_MASK));
+    assert (wait_until (() => view.edit_state.bold != was_bold));
+    var now_bold = view.edit_state.bold;
+    assert (wait_until (() => view.page_at (0).texture_revision == view.edit_state.revision));
+    view.press_key (Gdk.Key.a, Gdk.ModifierType.CONTROL_MASK);
+    assert (wait_until (() => view.edit_state.selection.length > 3));
+    spin (300);
+    screenshot (win, "11-selected-bold.png");
+
+    // --- undo / redo, from keys and from the header buttons' methods ---------------------------
+    view.press_key (Gdk.Key.z, Gdk.ModifierType.CONTROL_MASK);
+    assert (wait_until (() => view.edit_state.bold == was_bold));
+    assert (view.edit_state.can_redo);
+    view.press_key (Gdk.Key.z, Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK);
+    assert (wait_until (() => view.edit_state.bold == now_bold));
+
+    // Undo everything. The engine keeps "edited" until a save, so the bullet stays (milestone 5).
+    while (view.edit_state.can_undo) {
+        var rev = view.edit_state.revision;
+        view.undo ();
+        assert (wait_until (() => view.edit_state.revision != rev || !view.edit_state.can_undo));
+    }
+    assert (view.edit_state.dirty);
+    assert (win.title == "• sample.docx");
+
+    // --- Enter, Backspace ----------------------------------------------------------------------
+    view.click_page_at (0, 150, 160);
+    assert (wait_until (() => view.edit_state.has_caret && !view.edit_state.has_selection));
+    var y0 = view.edit_state.caret.y;
+    view.press_key (Gdk.Key.Return);
+    assert (wait_until (() => view.edit_state.dirty && view.edit_state.caret.y > y0));
+    view.press_key (Gdk.Key.BackSpace);
+    assert (wait_until (() => Math.fabs (view.edit_state.caret.y - y0) < 1.0));
+
+    // --- clipboard ------------------------------------------------------------------------------
+    view.press_key (Gdk.Key.a, Gdk.ModifierType.CONTROL_MASK);
+    assert (wait_until (() => view.edit_state.has_selection));
+    view.copy ();
+    string? clip = null;
+    bool clip_done = false;
+    spin (200);
+    view.get_clipboard ().read_text_async.begin (null, (obj, res) => {
+        try {
+            clip = view.get_clipboard ().read_text_async.end (res);
+        } catch (Error e) {
+            warning ("clipboard: %s", e.message);
+        }
+        clip_done = true;
+    });
+    assert (wait_until (() => clip_done));
+    print ("copied %d characters\n", clip != null ? clip.length : -1);
+    assert (clip != null && clip.length > 100);
+
+    // --- long insertions repaginate ---------------------------------------------------------------
+    view.press_key (Gdk.Key.End, Gdk.ModifierType.CONTROL_MASK);
+    var pages_before = view.page_count;
+    var long_text = new StringBuilder ();
+    for (int i = 0; i < 300; i++) {
+        long_text.append ("More words fill the page until it overflows onto the next one. ");
+    }
+    view.commit_text (long_text.str);
+    assert (wait_until (() => view.page_count > pages_before));
+    // The caret is at the end: the view followed it.
+    assert (wait_until (() => view.current_page >= view.page_count - 2));
+    spin (400);
+    screenshot (win, "12-reflowed.png");
+    win.close ();
+}
+
 int main (string[] args) {
     if (!Gtk.init_check ()) {
         print ("no display, skipping\n");
@@ -177,5 +321,6 @@ int main (string[] args) {
 
     Test.init (ref args);
     Test.add_func ("/ui/open-zoom-scroll", test_open_zoom_scroll);
+    Test.add_func ("/ui/editing", test_editing);
     return Test.run ();
 }

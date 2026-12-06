@@ -25,11 +25,20 @@ int         qe_session_page_count (QeSession *session);    /* -1 on error */
 int         qe_session_page_size (QeSession *session, int page, float *w, float *h); /* points */
 QeImage    *qe_session_render_page (QeSession *session, int page, float scale);
 
+/* Runs an editing command (e.g. "text.insert") with JSON-object parameters (NULL = {}).
+ * QE_OK: the JSON result is in qe_session_result (). QE_EENGINE: message in qe_session_error (). */
+int         qe_session_run (QeSession *session, const char *command, const char *params_json);
+const char *qe_session_result (const QeSession *session);  /* owned by session; NULL if none */
+/* JSON snapshot: rev, dirty, pages, can_undo/redo, caret, selection rectangles, format at the caret.
+ * Positions are in points on their page. Free with qe_string_free. */
+char       *qe_session_state (QeSession *session);
+
 uint32_t       qe_image_width (const QeImage *image);
 uint32_t       qe_image_height (const QeImage *image);
 size_t         qe_image_stride (const QeImage *image);
 const uint8_t *qe_image_pixels (const QeImage *image);     /* premultiplied RGBA8 */
 size_t         qe_image_len (const QeImage *image);
+uint64_t       qe_image_revision (const QeImage *image);  /* document revision drawn */
 void           qe_image_free (QeImage *image);
 
 void qe_string_free (char *s);

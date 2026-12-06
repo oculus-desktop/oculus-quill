@@ -10,6 +10,7 @@ use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 
+use serde_json::{json, Value};
 use wordcraft_engine::render::{render_page, RenderOptions};
 use wordcraft_engine::{io, Region, Session};
 
@@ -25,6 +26,8 @@ pub struct QeSession {
     session: Session,
     path: Option<String>,
     error: Option<CString>,
+    /// JSON result of the last successful `qe_session_run`.
+    result: Option<CString>,
 }
 
 /// A rendered page: premultiplied RGBA8, row-major, `width * 4` bytes per row.
@@ -32,6 +35,8 @@ pub struct QeImage {
     width: u32,
     height: u32,
     pixels: Vec<u8>,
+    /// Document revision the page was rendered at (`Session::rev`).
+    revision: u64,
 }
 
 fn system_region() -> Region {
@@ -68,7 +73,7 @@ pub extern "C" fn qe_version() -> *const c_char {
 pub extern "C" fn qe_session_new() -> *mut QeSession {
     catch_unwind(|| {
         let doc = wordcraft_engine::blank_document(&system_region());
-        Box::into_raw(Box::new(QeSession { session: new_session(doc), path: None, error: None }))
+        Box::into_raw(Box::new(QeSession { session: new_session(doc), path: None, error: None, result: None }))
     })
     .unwrap_or(std::ptr::null_mut())
 }
@@ -191,7 +196,7 @@ pub unsafe extern "C" fn qe_session_render_page(session: *mut QeSession, page: i
         let layout = q.session.layout();
         let pg = layout.pages.get(idx)?;
         let img = render_page(&q.session.doc, pg, scale.clamp(0.1, 8.0), &RenderOptions::default());
-        Some(QeImage { width: img.width, height: img.height, pixels: img.pixels })
+        Some(QeImage { width: img.width, height: img.height, pixels: img.pixels, revision: q.session.rev() })
     }));
     match r {
         Ok(Some(img)) => Box::into_raw(Box::new(img)),
@@ -204,6 +209,130 @@ pub unsafe extern "C" fn qe_session_render_page(session: *mut QeSession, page: i
             std::ptr::null_mut()
         }
     }
+}
+
+/// Run an engine command (`text.insert`, `caret.set`, `format.bold`, `edit.undo`, ...) with JSON
+/// parameters (NULL means `{}`). Returns a `QE_*` code. On success the command's JSON result is
+/// available from `qe_session_result`; on failure the message is in `qe_session_error`.
+///
+/// # Safety
+/// `session` must be valid; `command` and `params` NUL-terminated strings (`params` may be NULL).
+#[no_mangle]
+pub unsafe extern "C" fn qe_session_run(session: *mut QeSession, command: *const c_char, params: *const c_char) -> i32 {
+    let Some(q) = session.as_mut() else { return QE_EINVAL };
+    q.error = None;
+    q.result = None;
+    if command.is_null() {
+        q.set_error("no command given");
+        return QE_EINVAL;
+    }
+    let Ok(command) = CStr::from_ptr(command).to_str() else {
+        q.set_error("command is not valid UTF-8");
+        return QE_EINVAL;
+    };
+    let params: Value = if params.is_null() {
+        json!({})
+    } else {
+        match CStr::from_ptr(params).to_str().ok().and_then(|p| serde_json::from_str(p).ok()) {
+            Some(v) => v,
+            None => {
+                q.set_error("parameters are not valid JSON");
+                return QE_EINVAL;
+            }
+        }
+    };
+
+    match catch_unwind(AssertUnwindSafe(|| q.session.run(command, &params))) {
+        Ok(Ok(value)) => {
+            q.result = CString::new(value.to_string()).ok();
+            QE_OK
+        }
+        Ok(Err(e)) => {
+            q.set_error(e.to_string());
+            QE_EENGINE
+        }
+        Err(p) => {
+            q.set_error(panic_message(&p));
+            QE_EPANIC
+        }
+    }
+}
+
+/// JSON result of the last successful `qe_session_run`, or NULL. Owned by the session; valid until
+/// the next call on it.
+///
+/// # Safety
+/// `session` must be valid.
+#[no_mangle]
+pub unsafe extern "C" fn qe_session_result(session: *const QeSession) -> *const c_char {
+    session.as_ref().and_then(|q| q.result.as_deref()).map_or(std::ptr::null(), CStr::as_ptr)
+}
+
+/// Snapshot of what the UI needs after a command: revision, dirty flag, undo/redo availability,
+/// caret and selection geometry (page, then points from the page's top-left) and the formatting at
+/// the caret. A newly allocated JSON string for `qe_string_free`, or NULL on failure.
+///
+/// # Safety
+/// `session` must be valid.
+#[no_mangle]
+pub unsafe extern "C" fn qe_session_state(session: *mut QeSession) -> *mut c_char {
+    let Some(q) = session.as_mut() else { return std::ptr::null_mut() };
+    match catch_unwind(AssertUnwindSafe(|| state_json(&mut q.session))) {
+        Ok(v) => CString::new(v.to_string()).map(CString::into_raw).unwrap_or(std::ptr::null_mut()),
+        Err(p) => {
+            q.set_error(panic_message(&p));
+            std::ptr::null_mut()
+        }
+    }
+}
+
+fn state_json(s: &mut Session) -> Value {
+    let layout = s.layout();
+    let hint = s.page_hint;
+    let caret = layout.caret_on(&s.sel.focus, hint).map(|c| json!({"page": c.page, "x": c.x, "y": c.top, "h": c.height, "w": c.width}));
+
+    let collapsed = s.sel.is_collapsed();
+    let selection: Vec<Value> = if collapsed {
+        Vec::new()
+    } else {
+        let (a, b) = s.sel.ordered();
+        layout.selection_rects(&s.doc, &a, &b, hint).into_iter().map(|(page, r)| json!({"page": page, "x": r.x, "y": r.y, "w": r.w, "h": r.h})).collect()
+    };
+
+    // The formatting of the selection (or at the caret), as the engine's own toolbar reads it:
+    // `bold` etc. are true only when every selected character has them, `size`/`font` null when mixed.
+    let id = s.document_id();
+    let fmt = s.run("format.state", &json!({})).unwrap_or(Value::Null);
+    let format = json!({
+        "bold": fmt["bold"].as_bool().unwrap_or(false),
+        "italic": fmt["italic"].as_bool().unwrap_or(false),
+        "underline": fmt["underline"].as_bool().unwrap_or(false),
+        "strike": fmt["strike"].as_bool().unwrap_or(false),
+        "size": fmt["size"],
+        "font": fmt["font"],
+    });
+    json!({
+        "rev": s.rev(),
+        "dirty": s.document_dirty(id),
+        "pages": layout.pages.len(),
+        "can_undo": s.can_undo(),
+        "can_redo": s.can_redo(),
+        "undo_label": s.undo_label(),
+        "redo_label": s.redo_label(),
+        "caret": caret,
+        "selection": selection,
+        "has_selection": !collapsed,
+        "format": format,
+    })
+}
+
+/// Document revision the image was rendered at.
+///
+/// # Safety
+/// `image` must be valid or NULL.
+#[no_mangle]
+pub unsafe extern "C" fn qe_image_revision(image: *const QeImage) -> u64 {
+    image.as_ref().map_or(0, |i| i.revision)
 }
 
 /// # Safety

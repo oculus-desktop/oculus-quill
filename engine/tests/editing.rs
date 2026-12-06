@@ -1,0 +1,324 @@
+//! Editing through the C ABI: the same calls the UI makes.
+use std::ffi::{CStr, CString};
+
+use quill_engine::*;
+use serde_json::{json, Value};
+
+struct Session(*mut QeSession);
+
+impl Session {
+    fn blank() -> Session {
+        Session(qe_session_new())
+    }
+
+    fn sample() -> Session {
+        let s = Session::blank();
+        let path = CString::new(format!("{}/tests/fixtures/sample.docx", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        assert_eq!(unsafe { qe_session_open(s.0, path.as_ptr()) }, QE_OK);
+        s
+    }
+
+    fn run(&self, command: &str, params: Value) -> Result<Value, String> {
+        let c = CString::new(command).unwrap();
+        let p = CString::new(params.to_string()).unwrap();
+        unsafe {
+            match qe_session_run(self.0, c.as_ptr(), p.as_ptr()) {
+                QE_OK => {
+                    let r = qe_session_result(self.0);
+                    Ok(if r.is_null() { Value::Null } else { serde_json::from_str(CStr::from_ptr(r).to_str().unwrap()).unwrap() })
+                }
+                code => {
+                    let e = qe_session_error(self.0);
+                    Err(format!("code {code}: {}", if e.is_null() { String::new() } else { CStr::from_ptr(e).to_string_lossy().into_owned() }))
+                }
+            }
+        }
+    }
+
+    fn ok(&self, command: &str, params: Value) -> Value {
+        self.run(command, params).unwrap_or_else(|e| panic!("{command} failed: {e}"))
+    }
+
+    fn type_text(&self, text: &str) {
+        self.ok("text.insert", json!({ "text": text }));
+    }
+
+    fn state(&self) -> Value {
+        unsafe {
+            let p = qe_session_state(self.0);
+            assert!(!p.is_null());
+            let v = serde_json::from_str(CStr::from_ptr(p).to_str().unwrap()).unwrap();
+            qe_string_free(p);
+            v
+        }
+    }
+
+    /// Count of non-white pixels on a page: a cheap "is there ink" measure.
+    fn ink(&self, page: i32) -> usize {
+        unsafe {
+            let img = qe_session_render_page(self.0, page, 1.0);
+            assert!(!img.is_null());
+            let px = std::slice::from_raw_parts(qe_image_pixels(img), qe_image_len(img));
+            let n = px.chunks_exact(4).filter(|p| p[0] < 230 || p[1] < 230 || p[2] < 230).count();
+            qe_image_free(img);
+            n
+        }
+    }
+
+    fn revision(&self) -> u64 {
+        self.state()["rev"].as_u64().unwrap()
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        unsafe { qe_session_free(self.0) }
+    }
+}
+
+#[test]
+fn typing_adds_text_and_ink_and_moves_the_caret() {
+    let s = Session::blank();
+    let before = s.state();
+    assert!(!before["dirty"].as_bool().unwrap(), "a new document is not dirty");
+    assert_eq!(s.ink(0), 0);
+    let caret0 = before["caret"].clone();
+    assert!(caret0.is_object(), "a blank document has a caret: {before}");
+
+    s.type_text("Hello, Quill");
+
+    let after = s.state();
+    assert!(after["dirty"].as_bool().unwrap());
+    assert!(after["can_undo"].as_bool().unwrap());
+    assert!(after["rev"].as_u64().unwrap() > before["rev"].as_u64().unwrap(), "typing must bump the revision");
+    assert!(after["caret"]["x"].as_f64().unwrap() > caret0["x"].as_f64().unwrap(), "caret moves right as text is typed");
+    assert!(s.ink(0) > 100, "typed text is drawn");
+}
+
+#[test]
+fn moving_the_caret_does_not_change_the_revision() {
+    let s = Session::blank();
+    s.type_text("some text");
+    let rev = s.revision();
+    s.ok("caret.left", json!({}));
+    s.ok("caret.home", json!({}));
+    assert_eq!(s.revision(), rev, "navigation is not an edit, so no page needs re-rendering");
+}
+
+#[test]
+fn enter_backspace_and_delete() {
+    let s = Session::blank();
+    s.type_text("ab");
+    s.ok("text.newParagraph", json!({}));
+    s.type_text("cd");
+    let y_second = s.state()["caret"]["y"].as_f64().unwrap();
+    s.ok("caret.up", json!({}));
+    let y_first = s.state()["caret"]["y"].as_f64().unwrap();
+    assert!(y_second > y_first, "the second paragraph is lower");
+
+    // Backspace at the start of the second paragraph joins it to the first.
+    s.ok("caret.down", json!({}));
+    s.ok("caret.home", json!({}));
+    s.ok("text.backspace", json!({}));
+    let y_joined = s.state()["caret"]["y"].as_f64().unwrap();
+    assert!((y_joined - y_first).abs() < 0.5, "paragraphs joined: {y_joined} vs {y_first}");
+
+    // Backspace at the very start of the document is a no-op, not an error.
+    s.ok("caret.docStart", json!({}));
+    s.ok("text.backspace", json!({}));
+    s.ok("text.delete", json!({}));
+}
+
+#[test]
+fn undo_and_redo_round_trip() {
+    let s = Session::blank();
+    s.type_text("first");
+    let typed = s.ink(0);
+    assert!(typed > 0);
+
+    s.ok("edit.undo", json!({}));
+    let st = s.state();
+    assert!(st["can_redo"].as_bool().unwrap());
+    assert_eq!(s.ink(0), 0, "undo removes the text");
+
+    s.ok("edit.redo", json!({}));
+    assert_eq!(s.ink(0), typed, "redo restores exactly what was typed");
+    assert!(!s.state()["can_redo"].as_bool().unwrap());
+}
+
+#[test]
+fn bold_toggles_with_selection_and_reports_format() {
+    let s = Session::blank();
+    s.type_text("make me bold");
+    assert!(!s.state()["format"]["bold"].as_bool().unwrap());
+
+    let plain_ink = s.ink(0);
+    s.ok("select.all", json!({}));
+    let st = s.state();
+    assert!(st["has_selection"].as_bool().unwrap());
+    assert!(!st["selection"].as_array().unwrap().is_empty(), "a selection has highlight rectangles");
+
+    s.ok("format.bold", json!({}));
+    assert!(s.state()["format"]["bold"].as_bool().unwrap(), "format reflects bold at the caret");
+    assert!(s.ink(0) > plain_ink, "bold text has more ink");
+
+    s.ok("format.bold", json!({}));
+    assert!(!s.state()["format"]["bold"].as_bool().unwrap());
+}
+
+#[test]
+fn italic_underline_and_size_are_reported() {
+    let s = Session::blank();
+    s.type_text("styled");
+    s.ok("select.all", json!({}));
+    s.ok("format.italic", json!({}));
+    s.ok("format.underline", json!({}));
+    s.ok("format.size", json!({ "size": 24 }));
+    let f = &s.state()["format"];
+    assert!(f["italic"].as_bool().unwrap());
+    assert!(f["underline"].as_bool().unwrap());
+    assert_eq!(f["size"].as_f64().unwrap(), 24.0);
+}
+
+#[test]
+fn clicking_a_page_position_puts_the_caret_there_and_typing_lands_there() {
+    let s = Session::sample();
+    let before_ink = s.ink(0);
+
+    // Click inside the first body paragraph (page coordinates in points).
+    s.ok("caret.set", json!({ "page": 0, "x": 120.0, "y": 140.0 }));
+    let caret = s.state()["caret"].clone();
+    assert_eq!(caret["page"].as_u64().unwrap(), 0);
+    let (cx, cy) = (caret["x"].as_f64().unwrap(), caret["y"].as_f64().unwrap());
+    assert!((cy - 140.0).abs() < 40.0, "caret is near where we clicked vertically: {cy}");
+    assert!(cx > 60.0 && cx < 560.0, "and horizontally within the text column: {cx}");
+
+    s.type_text("INSERTED ");
+    assert!(s.state()["dirty"].as_bool().unwrap());
+    assert_ne!(s.ink(0), before_ink, "the page changed where we typed");
+}
+
+#[test]
+fn dragging_extends_the_selection_and_double_click_selects_a_word() {
+    let s = Session::sample();
+    s.ok("caret.set", json!({ "page": 0, "x": 100.0, "y": 140.0 }));
+    assert!(!s.state()["has_selection"].as_bool().unwrap());
+    s.ok("caret.set", json!({ "page": 0, "x": 300.0, "y": 200.0, "extend": true }));
+    let st = s.state();
+    assert!(st["has_selection"].as_bool().unwrap());
+    assert!(st["selection"].as_array().unwrap().len() >= 2, "a multi-line selection has several rectangles");
+
+    s.ok("caret.set", json!({ "page": 0, "x": 150.0, "y": 300.0 }));
+    s.ok("select.word", json!({}));
+    let word = s.ok("edit.copy", json!({}));
+    let text = word["text"].as_str().unwrap_or_default().trim().to_owned();
+    assert!(!text.is_empty() && !text.contains(' '), "double-click selects one word, got {text:?}");
+}
+
+#[test]
+fn copy_returns_plain_text_and_paste_inserts_it() {
+    let s = Session::blank();
+    s.type_text("copy me");
+    s.ok("select.all", json!({}));
+    let copied = s.ok("edit.copy", json!({}));
+    assert_eq!(copied["text"].as_str().unwrap(), "copy me");
+
+    s.ok("caret.docEnd", json!({}));
+    s.ok("edit.paste", json!({ "text": " and again" }));
+    s.ok("select.all", json!({}));
+    let all = s.ok("edit.copy", json!({}));
+    assert_eq!(all["text"].as_str().unwrap(), "copy me and again");
+}
+
+#[test]
+fn multi_paragraph_paste_inserts_paragraphs() {
+    let s = Session::blank();
+    s.ok("edit.paste", json!({ "text": "one\ntwo\nthree" }));
+    s.ok("select.all", json!({}));
+    let all = s.ok("edit.copy", json!({}));
+    assert_eq!(all["text"].as_str().unwrap().lines().count(), 3);
+}
+
+#[test]
+fn typing_enough_text_adds_pages() {
+    let s = Session::blank();
+    assert_eq!(s.state()["pages"].as_u64().unwrap(), 1);
+    let line = "A line of text that is long enough to wrap onto more than one line in the page. ";
+    s.ok("text.insert", json!({ "text": line.repeat(120), "paragraphs": false }));
+    let pages = s.state()["pages"].as_u64().unwrap();
+    assert!(pages >= 2, "long text paginates, got {pages} page(s)");
+}
+
+#[test]
+fn bad_commands_and_parameters_are_errors_not_crashes() {
+    let s = Session::blank();
+    assert!(s.run("no.such.command", json!({})).is_err());
+    assert!(s.run("text.insert", json!({})).is_err(), "missing required parameter");
+    assert!(s.run("caret.set", json!({ "page": 9999, "x": 1.0, "y": 1.0 })).is_err(), "page that does not exist");
+    unsafe {
+        let c = CString::new("text.insert").unwrap();
+        let bad = CString::new("{not json").unwrap();
+        assert_eq!(qe_session_run(s.0, c.as_ptr(), bad.as_ptr()), QE_EINVAL);
+        assert_eq!(qe_session_run(s.0, std::ptr::null(), std::ptr::null()), QE_EINVAL);
+        assert_eq!(qe_session_run(std::ptr::null_mut(), c.as_ptr(), std::ptr::null()), QE_EINVAL);
+    }
+    // Still fully usable.
+    s.type_text("fine");
+    assert!(s.ink(0) > 0);
+}
+
+#[test]
+fn rendered_images_carry_the_revision_they_were_drawn_at() {
+    let s = Session::blank();
+    s.type_text("x");
+    let rev = s.revision();
+    unsafe {
+        let img = qe_session_render_page(s.0, 0, 1.0);
+        assert_eq!(qe_image_revision(img), rev);
+        qe_image_free(img);
+    }
+    s.type_text("y");
+    unsafe {
+        let img = qe_session_render_page(s.0, 0, 1.0);
+        assert!(qe_image_revision(img) > rev);
+        qe_image_free(img);
+    }
+}
+
+#[test]
+fn state_before_and_after_open_is_consistent() {
+    let s = Session::sample();
+    let st = s.state();
+    assert_eq!(st["pages"].as_u64().unwrap(), 5);
+    assert!(!st["dirty"].as_bool().unwrap(), "just-opened documents are clean");
+    assert!(!st["can_undo"].as_bool().unwrap());
+}
+
+#[test]
+fn format_state_follows_the_selection_not_the_caret_position() {
+    // The sample's first paragraph is a bold heading: a toggle on part of it flips that.
+    let s = Session::sample();
+    s.ok("caret.set", json!({ "page": 0, "x": 150.0, "y": 160.0 }));
+    s.type_text("Quill types. ");
+    s.ok("caret.left", json!({ "extend": true }));
+    s.ok("caret.left", json!({ "extend": true }));
+    s.ok("caret.left", json!({ "extend": true }));
+    let before = s.state()["format"]["bold"].as_bool().unwrap();
+    s.ok("format.bold", json!({}));
+    assert_ne!(s.state()["format"]["bold"].as_bool().unwrap(), before);
+    s.ok("format.bold", json!({}));
+    assert_eq!(s.state()["format"]["bold"].as_bool().unwrap(), before);
+}
+
+#[test]
+fn dirty_stays_set_after_undoing_back_to_the_start() {
+    // The engine means "edited since opened/saved", not "differs from what is on disk": saving
+    // (milestone 5) is what clears it. That is the safe direction for a close-without-saving prompt.
+    let s = Session::sample();
+    s.type_text("x");
+    assert!(s.state()["dirty"].as_bool().unwrap());
+    s.ok("edit.undo", json!({}));
+    let st = s.state();
+    assert!(!st["can_undo"].as_bool().unwrap());
+    assert!(st["dirty"].as_bool().unwrap());
+}

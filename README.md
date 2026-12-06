@@ -6,7 +6,7 @@ Quill is not affiliated with or endorsed by Microsoft. It is not an ArtCraft pro
 
 ## Building
 
-Needs `meson`, `valac`, `cargo`/`rustc` (Rust is in `com.oculusdesktop.Sdk`), `granite-9`, `gtk4` and `libadwaita-1`.
+Needs `meson`, `valac`, `cargo`/`rustc` (Rust is in `com.oculusdesktop.Sdk`), `granite-9`, `gtk4`, `libadwaita-1` and `json-glib-1.0`.
 
 ```
 meson setup build --prefix=/usr
@@ -38,23 +38,26 @@ If you bump WordCraft, also update the `assets` symlink path in the manifest (it
 
 ## Status
 
-Milestone 3: a real page view. Quill opens DOCX, ODT, RTF, Markdown, HTML and plain text and shows the pages read-only, laid out and rendered by the engine.
+Milestone 4: editing. Quill opens DOCX, ODT, RTF, Markdown, HTML and plain text, and you can edit them. **Nothing is written to disk yet**: saving and export are milestone 5, so edits are lost when you close the window. The title shows a bullet once a document has been edited.
 
-- All engine work runs on one worker thread, so opening and rendering never block the window.
-- Only pages near the viewport are rasterised; far-away pages are released, so memory stays bounded for long documents.
-- Zoom 25-400% with the status-bar buttons, Ctrl+plus / Ctrl+minus / Ctrl+0, Ctrl+scroll and pinch; fit to width; the page you are on is shown as "Page N of M".
-- Rasters follow the display's scale, including fractional scales. Very large zooms are capped by a pixel budget and shown slightly soft rather than failing.
+- **Typing** goes through GTK's input method, so compose keys and dead keys work. The input method's in-progress text (preedit) is not shown yet: composed text appears when it is committed.
+- **Caret and selection** are drawn by the view on top of the page, so they move at once while the page re-renders behind them. Click to place the caret, drag to select, double-click for a word, triple-click for a paragraph, Shift+click or Shift+arrows to extend. The view follows the caret.
+- **Keys:** arrows, Home/End, Page Up/Down, Ctrl+arrows (word, paragraph), Ctrl+Home/End, Enter, Shift+Enter (line break), Tab, Backspace/Delete (Ctrl for words), Esc to drop a selection.
+- **Edit:** Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo (also in the header bar, with the name of what would be undone), Ctrl+X/C/V as plain text, Ctrl+A.
+- **Format:** bold, italic, underline and font size in the bar under the header (Ctrl+B/I/U). The buttons show the formatting of the selection or caret.
+- **Find:** Ctrl+F opens a find bar with a match count; Enter, Ctrl+G and the arrows move between matches.
+- Pages are added or removed as text reflows, and changed pages re-render while the old picture stays up until the new one arrives.
 
-Editing, saving and export come in later milestones.
+Not yet: rich-text and image clipboard, font picker, lists, alignment, replace, spell checking, IME preedit display, screen-reader access to the text.
 
 ## Tests
 
 ```
-meson setup build && ninja -C build && meson test -C build     # view maths, UI smoke test, 2x HiDPI smoke test
+meson setup build && ninja -C build && meson test -C build     # view maths, UI tests (open/zoom and editing), 2x HiDPI run
 cd engine && cargo test --release                              # engine bridge
 ```
 
-The UI tests drive the real window against a real document and need a display (they skip without one). Set `QUILL_SHOTS=/some/dir` to also save screenshots of the window; `QUILL_ICON_THEME` and `QUILL_GTK_THEME` make them use a theme from `XDG_DATA_DIRS` (inside a toolbox, add `/run/host/usr/share` to see the host's elementary theme). The HiDPI test forces 2x through XWayland.
+The UI tests drive the real window against a real document and need a display (they skip without one). They send input to the same handlers the key and mouse controllers call, and commit text the way an input method does; real keyboard and pointer events are not synthesised, so those paths are checked by hand. Set `QUILL_SHOTS=/some/dir` to also save screenshots of the window; `QUILL_ICON_THEME` and `QUILL_GTK_THEME` make them use a theme from `XDG_DATA_DIRS` (inside a toolbox, add `/run/host/usr/share` to see the host's elementary theme). The HiDPI test forces 2x through XWayland.
 
 Engine only, to render a page to PNG through the same C ABI the UI uses:
 

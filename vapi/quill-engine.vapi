@@ -18,6 +18,7 @@ namespace QuillEngine {
         public uint32 height ();
         public size_t stride ();
         public size_t len ();
+        public uint64 revision ();
         [CCode (cname = "qe_image_pixels")]
         public unowned uint8* pixels ();
     }
@@ -33,5 +34,9 @@ namespace QuillEngine {
         public int page_count ();
         public int page_size (int page, out float w, out float h);
         public Image? render_page (int page, float scale);
+        public int run (string command, string? params_json);
+        public unowned string? result ();
+        [CCode (cname = "qe_session_state")]
+        public string? get_state ();
     }
 }

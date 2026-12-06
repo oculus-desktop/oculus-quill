@@ -29,6 +29,7 @@ app_sources = files(
     'src/Application.vala',
     'src/MainWindow.vala',
     'src/Style.vala',
+    'src/Engine/EditState.vala',
     'src/Engine/Session.vala',
     'src/Widgets/DocumentView.vala',
     'src/Widgets/PageWidget.vala',
@@ -40,6 +41,7 @@ view_math_source = files('src/Widgets/ViewMath.vala')
 app_deps = [
     dependency('glib-2.0'),
     dependency('gobject-2.0'),
+    dependency('json-glib-1.0'),
     dependency('granite-9'),
     dependency('gtk4', version: '>= 4.12'),
     dependency('libadwaita-1', version: '>=1.4.0'),

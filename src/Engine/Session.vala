@@ -19,7 +19,28 @@ public class Quill.Engine.Session : Object {
         public bool ok { get; set; }
         public string? error { get; set; }
         public PageSize[] sizes { get; set; default = {}; }
+        public EditState? state { get; set; }
     }
+
+    /** The outcome of an editing command. */
+    public class ExecResult : Object {
+        public bool ok { get; set; }
+        public string? error { get; set; }
+        /** The command's JSON result (e.g. {"text": …} for a copy), or null. */
+        public string? result { get; set; }
+        /** State after the command, whether it worked or not. */
+        public EditState? state { get; set; }
+        /** Set when the number of pages changed: the new page sizes. */
+        public PageSize[]? sizes { get; set; default = null; }
+    }
+
+    /** A rendered page and the document revision it shows. */
+    public class Rendered : Object {
+        public Gdk.Texture texture { get; set; }
+        public uint64 revision { get; set; }
+    }
+
+    private int known_pages = 0;
 
     private delegate void JobFunc (QuillEngine.Session handle);
 
@@ -78,20 +99,10 @@ public class Quill.Engine.Session : Object {
             var status = handle.open (path);
             if (status == QuillEngine.Status.OK) {
                 result.ok = true;
-                var count = int.max (0, handle.page_count ());
-                var sizes = new PageSize[count];
-                for (int i = 0; i < count; i++) {
-                    float w, h;
-                    if (handle.page_size (i, out w, out h) == QuillEngine.Status.OK) {
-                        sizes[i] = PageSize () {
-                            width = (int) Math.ceilf (w * 96.0f / 72.0f),
-                            height = (int) Math.ceilf (h * 96.0f / 72.0f)
-                        };
-                    } else {
-                        sizes[i] = PageSize () { width = 816, height = 1056 };
-                    }
-                }
-                result.sizes = sizes;
+                result.sizes = read_sizes (handle);
+                known_pages = result.sizes.length;
+                var state = EditState.parse (handle.get_state () ?? "");
+                result.state = state;
             } else {
                 result.ok = false;
                 result.error = handle.error ();
@@ -107,8 +118,8 @@ public class Quill.Engine.Session : Object {
      * Renders a page. `scale` is device pixels per CSS pixel at 100% (zoom times display scale).
      * Returns null if cancelled before the worker reached it, or on error.
      */
-    public async Gdk.Texture? render (int page, double scale, Cancellable? cancellable = null) {
-        Gdk.Texture? texture = null;
+    public async Rendered? render (int page, double scale, Cancellable? cancellable = null) {
+        Rendered? texture = null;
         SourceFunc resume = render.callback;
 
         submit ((handle) => {
@@ -124,7 +135,52 @@ public class Quill.Engine.Session : Object {
 
     // Runs on the worker thread. GdkTexture is immutable and thread-safe, so it is built here and
     // the main thread only has to hand it to a widget.
-    private static Gdk.Texture? rasterise (QuillEngine.Session handle, int page, double scale) {
+    private static PageSize[] read_sizes (QuillEngine.Session handle) {
+        var count = int.max (0, handle.page_count ());
+        var sizes = new PageSize[count];
+        for (int i = 0; i < count; i++) {
+            float w, h;
+            if (handle.page_size (i, out w, out h) == QuillEngine.Status.OK) {
+                sizes[i] = PageSize () {
+                    width = (int) Math.ceilf (w * 96.0f / 72.0f),
+                    height = (int) Math.ceilf (h * 96.0f / 72.0f)
+                };
+            } else {
+                sizes[i] = PageSize () { width = 816, height = 1056 };
+            }
+        }
+        return sizes;
+    }
+
+    /**
+     * Runs an editing command, e.g. execute ("text.insert", "{\"text\":\"hi\"}"). Commands run in
+     * order. The result carries the new editing state, and new page sizes if the page count changed.
+     */
+    public async ExecResult execute (string command, string? params_json = null) {
+        var result = new ExecResult ();
+        SourceFunc resume = execute.callback;
+
+        submit ((handle) => {
+            var status = handle.run (command, params_json);
+            result.ok = status == QuillEngine.Status.OK;
+            if (result.ok) {
+                result.result = handle.result ();
+            } else {
+                result.error = handle.error () ?? "unknown error";
+            }
+            result.state = EditState.parse (handle.get_state () ?? "");
+            if (result.state != null && result.state.pages != known_pages) {
+                result.sizes = read_sizes (handle);
+                known_pages = result.sizes.length;
+            }
+            Idle.add ((owned) resume);
+        });
+
+        yield;
+        return result;
+    }
+
+    private static Rendered? rasterise (QuillEngine.Session handle, int page, double scale) {
         var image = handle.render_page (page, (float) (scale * 96.0 / 72.0));
         if (image == null) {
             return null;
@@ -135,12 +191,13 @@ public class Quill.Engine.Session : Object {
         // Copy: the image is freed when this function returns.
         var bytes = new Bytes (pixels);
 
-        return new Gdk.MemoryTexture (
+        var texture = new Gdk.MemoryTexture (
             (int) image.width (),
             (int) image.height (),
             Gdk.MemoryFormat.R8G8B8A8_PREMULTIPLIED,
             bytes,
             image.stride ()
         );
+        return new Rendered () { texture = texture, revision = image.revision () };
     }
 }

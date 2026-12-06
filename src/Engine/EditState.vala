@@ -1,0 +1,110 @@
+/*
+ * Copyright 2026 Oculus Desktop Project
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+// Immutable snapshot of the document's editing state, parsed from the engine's JSON. All
+// positions are in points (1/72 inch) on their page, y down from the page's top edge.
+public class Quill.Engine.EditState : Object {
+    public struct Rect {
+        public int page;
+        public double x;
+        public double y;
+        public double w;
+        public double h;
+    }
+
+    public uint64 revision { get; private set; }
+    public bool dirty { get; private set; }
+    public int pages { get; private set; }
+    public bool can_undo { get; private set; }
+    public bool can_redo { get; private set; }
+    public string? undo_label { get; private set; }
+    public string? redo_label { get; private set; }
+
+    public bool has_caret { get; private set; }
+    public Rect caret { get; private set; }
+
+    public bool has_selection { get; private set; }
+    public Rect[] selection { get; private set; default = {}; }
+
+    public bool bold { get; private set; }
+    public bool italic { get; private set; }
+    public bool underline { get; private set; }
+    public bool strike { get; private set; }
+    /** Font size in points at the caret, or 0 if unknown. */
+    public double size { get; private set; }
+    public string? font { get; private set; }
+
+    /** Parses the engine's state JSON; null if it is malformed. */
+    public static EditState? parse (string json) {
+        var parser = new Json.Parser ();
+        try {
+            parser.load_from_data (json);
+        } catch (Error e) {
+            warning ("Bad engine state: %s", e.message);
+            return null;
+        }
+        var root = parser.get_root ();
+        if (root == null || root.get_node_type () != Json.NodeType.OBJECT) {
+            return null;
+        }
+        var o = root.get_object ();
+
+        var s = new EditState ();
+        s.revision = (uint64) o.get_int_member_with_default ("rev", 0);
+        s.dirty = o.get_boolean_member_with_default ("dirty", false);
+        s.pages = (int) o.get_int_member_with_default ("pages", 0);
+        s.can_undo = o.get_boolean_member_with_default ("can_undo", false);
+        s.can_redo = o.get_boolean_member_with_default ("can_redo", false);
+        s.undo_label = string_member (o, "undo_label");
+        s.redo_label = string_member (o, "redo_label");
+
+        if (o.has_member ("caret") && o.get_member ("caret").get_node_type () == Json.NodeType.OBJECT) {
+            var c = o.get_object_member ("caret");
+            s.has_caret = true;
+            s.caret = Rect () {
+                page = (int) c.get_int_member_with_default ("page", 0),
+                x = c.get_double_member_with_default ("x", 0),
+                y = c.get_double_member_with_default ("y", 0),
+                w = c.get_double_member_with_default ("w", 1),
+                h = c.get_double_member_with_default ("h", 14)
+            };
+        }
+
+        s.has_selection = o.get_boolean_member_with_default ("has_selection", false);
+        if (o.has_member ("selection") && o.get_member ("selection").get_node_type () == Json.NodeType.ARRAY) {
+            var array = o.get_array_member ("selection");
+            Rect[] rects = {};
+            for (uint i = 0; i < array.get_length (); i++) {
+                var r = array.get_object_element (i);
+                rects += Rect () {
+                    page = (int) r.get_int_member_with_default ("page", 0),
+                    x = r.get_double_member_with_default ("x", 0),
+                    y = r.get_double_member_with_default ("y", 0),
+                    w = r.get_double_member_with_default ("w", 0),
+                    h = r.get_double_member_with_default ("h", 0)
+                };
+            }
+            s.selection = rects;
+        }
+
+        if (o.has_member ("format") && o.get_member ("format").get_node_type () == Json.NodeType.OBJECT) {
+            var f = o.get_object_member ("format");
+            s.bold = f.get_boolean_member_with_default ("bold", false);
+            s.italic = f.get_boolean_member_with_default ("italic", false);
+            s.underline = f.get_boolean_member_with_default ("underline", false);
+            s.strike = f.get_boolean_member_with_default ("strike", false);
+            s.size = f.get_double_member_with_default ("size", 0);
+            s.font = string_member (f, "font");
+        }
+        return s;
+    }
+
+    private static string? string_member (Json.Object o, string name) {
+        if (o.has_member (name) && o.get_member (name).get_node_type () == Json.NodeType.VALUE) {
+            return o.get_string_member (name);
+        }
+        return null;
+    }
+}

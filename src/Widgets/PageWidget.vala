@@ -18,6 +18,22 @@ public class Quill.PageWidget : Gtk.Widget {
     public Cancellable? pending { get; set; }
     public double pending_scale { get; set; }
 
+    /** Document revision `texture` shows; older than the document's means it is stale. */
+    public uint64 texture_revision { get; set; }
+    public uint64 pending_revision { get; set; }
+
+    // Caret and selection, in points on this page. Drawn over the raster so they respond
+    // instantly, whatever the raster's age.
+    private bool has_caret = false;
+    private double caret_x;
+    private double caret_y;
+    private double caret_w;
+    private double caret_h;
+    private bool caret_on = true;
+    private Engine.EditState.Rect[] selection = {};
+    /** Widget pixels per point: zoom * 96 / 72. */
+    private double px_per_pt = 96.0 / 72.0;
+
     private int page_width = 816;
     private int page_height = 1056;
 
@@ -45,10 +61,51 @@ public class Quill.PageWidget : Gtk.Widget {
         queue_resize ();
     }
 
-    public void show_texture (Gdk.Texture? new_texture, double scale) {
+    public void show_texture (Gdk.Texture? new_texture, double scale, uint64 revision = 0) {
         texture = new_texture;
         texture_scale = scale;
+        texture_revision = revision;
         queue_draw ();
+    }
+
+    public void set_zoom (double zoom) {
+        px_per_pt = zoom * 96.0 / 72.0;
+        queue_draw ();
+    }
+
+    /** Sets (or with null clears) the caret and the selection rectangles that lie on this page. */
+    public void set_selection_state (Engine.EditState.Rect? caret, Engine.EditState.Rect[] rects) {
+        has_caret = caret != null;
+        if (caret != null) {
+            caret_x = caret.x;
+            caret_y = caret.y;
+            caret_w = caret.w;
+            caret_h = caret.h;
+        }
+        selection = rects;
+        caret_on = true;
+        queue_draw ();
+    }
+
+    public void set_caret_visible (bool visible) {
+        if (caret_on != visible) {
+            caret_on = visible;
+            if (has_caret) {
+                queue_draw ();
+            }
+        }
+    }
+
+    public bool has_caret_here {
+        get { return has_caret; }
+    }
+
+    /** The caret's rectangle in this widget's coordinates, or false if it is not on this page. */
+    public bool caret_rect (out Graphene.Rect rect) {
+        rect = Graphene.Rect ().init (
+            (float) (caret_x * px_per_pt), (float) (caret_y * px_per_pt),
+            (float) double.max (1.0, caret_w * px_per_pt), (float) (caret_h * px_per_pt));
+        return has_caret;
     }
 
     /** Drops the raster and cancels any render in flight, to bound memory for far-away pages. */
@@ -60,6 +117,7 @@ public class Quill.PageWidget : Gtk.Widget {
         if (texture != null) {
             texture = null;
             texture_scale = 0;
+            texture_revision = 0;
             queue_draw ();
         }
     }
@@ -81,6 +139,23 @@ public class Quill.PageWidget : Gtk.Widget {
 
         if (texture != null) {
             snapshot.append_scaled_texture (texture, Gsk.ScalingFilter.TRILINEAR, bounds);
+        }
+
+        // Selection: the accent colour, see-through so the text stays readable.
+        if (selection.length > 0) {
+            var accent = Gdk.RGBA () { red = 0.21f, green = 0.45f, blue = 0.9f, alpha = 0.32f };
+            foreach (var r in selection) {
+                snapshot.append_color (accent, Graphene.Rect ().init (
+                    (float) (r.x * px_per_pt), (float) (r.y * px_per_pt),
+                    (float) (r.w * px_per_pt), (float) (r.h * px_per_pt)));
+            }
+        }
+
+        if (has_caret && caret_on && selection.length == 0) {
+            Graphene.Rect c;
+            caret_rect (out c);
+            // At least one device pixel wide, however far out the document is zoomed.
+            snapshot.append_color (Gdk.RGBA () { red = 0, green = 0, blue = 0, alpha = 1 }, c);
         }
     }
 }

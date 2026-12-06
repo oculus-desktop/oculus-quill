@@ -10,6 +10,9 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
     private Adw.ToastOverlay toast_overlay;
     private Gtk.Label title_label;
     private bool opening = false;
+    private string document_name = "";
+    private Gtk.Button undo_button;
+    private Gtk.Button redo_button;
 
     public MainWindow (Gtk.Application app) {
         Object (application: app, title: _("Quill"));
@@ -32,6 +35,21 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         };
         open_button.clicked.connect (on_open);
 
+        undo_button = new Gtk.Button.from_icon_name ("edit-undo-symbolic") {
+            tooltip_text = Granite.markup_accel_tooltip ({ "<Control>z" }, _("Undo")),
+            sensitive = false
+        };
+        undo_button.clicked.connect (() => document_view.undo ());
+        redo_button = new Gtk.Button.from_icon_name ("edit-redo-symbolic") {
+            tooltip_text = Granite.markup_accel_tooltip ({ "<Control><Shift>z" }, _("Redo")),
+            sensitive = false
+        };
+        redo_button.clicked.connect (() => document_view.redo ());
+        var find_button = new Gtk.Button.from_icon_name ("edit-find-symbolic") {
+            tooltip_text = Granite.markup_accel_tooltip ({ "<Control>f" }, _("Find…"))
+        };
+        find_button.clicked.connect (() => document_view.show_find ());
+
         title_label = new Gtk.Label (_("Quill"));
         title_label.add_css_class ("title");
 
@@ -40,6 +58,9 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         };
         header.add_css_class (Granite.STYLE_CLASS_FLAT);
         header.pack_start (open_button);
+        header.pack_start (undo_button);
+        header.pack_start (redo_button);
+        header.pack_end (find_button);
         set_titlebar (header);
 
         var welcome = new Granite.Placeholder (_("Write Something")) {
@@ -52,6 +73,8 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             _("Choose a file from your computer")
         );
         welcome_open.clicked.connect (on_open);
+
+        document_view.edit_state_changed.connect (on_edit_state_changed);
 
         stack = new Gtk.Stack ();
         // The placeholder's natural height is large; scrolling lets the window shrink below it.
@@ -168,10 +191,32 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
                 return;
             }
 
-            title_label.label = name;
-            title = name;
+            document_name = name;
+            update_title ();
             stack.visible_child_name = "document";
         });
+    }
+
+    private void on_edit_state_changed () {
+        var state = document_view.edit_state;
+        undo_button.sensitive = state != null && state.can_undo;
+        redo_button.sensitive = state != null && state.can_redo;
+        undo_button.tooltip_markup = Granite.markup_accel_tooltip ({ "<Control>z" },
+            state != null && state.undo_label != null ? _("Undo %s").printf (state.undo_label) : _("Undo"));
+        redo_button.tooltip_markup = Granite.markup_accel_tooltip ({ "<Control><Shift>z" },
+            state != null && state.redo_label != null ? _("Redo %s").printf (state.redo_label) : _("Redo"));
+        update_title ();
+    }
+
+    // A bullet before the name marks changes that are not saved. Saving arrives with milestone 5.
+    private void update_title () {
+        if (document_name == "") {
+            return;
+        }
+        var state = document_view.edit_state;
+        var text = state != null && state.dirty ? "• " + document_name : document_name;
+        title_label.label = text;
+        title = text;
     }
 
     private void show_open_error (string name, string detail) {
