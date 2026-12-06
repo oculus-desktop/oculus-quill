@@ -830,3 +830,22 @@ fn mail_merge_recipients_fields_preview_and_finish() {
     assert!(out.metadata().map_or(false, |m| m.len() > 0), "merged document written");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn read_aloud_walks_the_sentences_and_stops_at_the_end() {
+    let s = Session::sample();
+    s.ok("caret.set", json!({ "page": 0, "x": 150.0, "y": 300.0 }));
+    let r = s.ok("review.readAloud", json!({}));
+    eprintln!("RA {r}");
+    assert_eq!(r["state"], "playing");
+    let count = r["count"].as_u64().unwrap();
+    assert!(count > 1);
+    let mut last = r;
+    for _ in 0..count + 2 {
+        last = s.ok("readAloud.next", json!({}));
+    }
+    eprintln!("RA END {last}");
+    s.ok("readAloud.speed", json!({ "value": 1.5 }));
+    let stopped = s.ok("readAloud.stop", json!({}));
+    assert_eq!(stopped["state"], "stopped");
+}

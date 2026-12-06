@@ -2,6 +2,7 @@ src/Application.vala
 src/MainWindow.vala
 src/Widgets/DocumentView.vala
 src/Printing.vala
+src/ReadAloud.vala
 src/Recovery.vala
 src/Widgets/FormatBar.vala
 src/Widgets/PageDialogs.vala

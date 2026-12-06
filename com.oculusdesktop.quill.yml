@@ -9,6 +9,8 @@ finish-args:
   - --socket=wayland
   - --socket=fallback-x11
   - --device=dri
+  # Read Aloud speaks through the desktop's Speech Dispatcher service; this shares only its socket.
+  - --socket=speech-dispatcher
   # No broad filesystem access: documents are opened and saved through the file chooser portal.
 
 build-options:

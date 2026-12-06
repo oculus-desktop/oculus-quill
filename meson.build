@@ -33,6 +33,8 @@ app_sources = files(
     'src/Engine/EditState.vala',
     'src/Engine/Session.vala',
     'src/Printing.vala',
+    'src/Speech.vala',
+    'src/ReadAloud.vala',
     'src/Recovery.vala',
     'src/Widgets/DocumentView.vala',
     'src/Widgets/FormatBar.vala',
