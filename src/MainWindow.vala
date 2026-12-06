@@ -62,6 +62,9 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         var menu = new Menu ();
         menu.append (_("Save As…"), "win.save-as");
         menu.append (_("Export as PDF…"), "win.export-pdf");
+        var app_section = new Menu ();
+        app_section.append (_("About Quill"), "win.about");
+        menu.append_section (null, app_section);
         var menu_button = new Gtk.MenuButton () {
             icon_name = "open-menu",
             menu_model = menu,
@@ -160,6 +163,10 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         save_action.set_enabled (false);
         save_as_action.set_enabled (false);
         export_action.set_enabled (false);
+
+        var about = new SimpleAction ("about", null);
+        about.activate.connect (show_about);
+        add_action (about);
 
         var open = new SimpleAction ("open", null);
         open.activate.connect (on_open);
@@ -283,6 +290,29 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         var text = state != null && state.dirty ? "• " + document_name : document_name;
         title_label.label = text;
         title = text;
+    }
+
+    private void show_about () {
+        var dialog = new Adw.AboutDialog () {
+            application_name = _("Quill"),
+            application_icon = "com.oculusdesktop.quill",
+            developer_name = "Oculus Desktop Project",
+            version = VERSION,
+            comments = _("Write and edit documents. Quill is not affiliated with or endorsed by Microsoft."),
+            website = "https://oculusdesktop.com/",
+            issue_url = "https://github.com/oculus-desktop/oculus-quill/issues",
+            copyright = "© 2026 Oculus Desktop Project",
+            license_type = Gtk.License.GPL_3_0,
+            translator_credits = _("translator-credits")
+        };
+        dialog.add_legal_section (
+            "WordCraft",
+            "© 2026 ArtCraft Team and the WordCraft contributors",
+            Gtk.License.MIT_X11,
+            null
+        );
+        dialog.add_acknowledgement_section (_("Document engine"), { "WordCraft https://github.com/storytold/wordcraft" });
+        dialog.present (this);
     }
 
     // --- Saving ----------------------------------------------------------------------------

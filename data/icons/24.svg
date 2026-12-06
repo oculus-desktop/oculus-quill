@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e4eaf4"/></linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a7bd0"/><stop offset="1" stop-color="#185abd"/></linearGradient>
+    <linearGradient id="quill" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6c9bd6"/><stop offset="1" stop-color="#2b579a"/></linearGradient>
+  </defs>
+  <path d="M6.0 1.5h8.5l5 5v14.5a1.5 1.5 0 0 1-1.5 1.5H6.0a1.5 1.5 0 0 1-1.5-1.5V3.0a1.5 1.5 0 0 1 1.5-1.5z" fill="url(#paper)" stroke="#000" stroke-opacity="0.3" stroke-width="1" paint-order="stroke"/>
+  <path d="M14.5 1.5v4a1 1 0 0 0 1 1h4z" fill="#c3d2ea"/>
+  <rect x="7" y="8" width="7" height="2.5" rx="0.75" fill="url(#blue)"/>
+  <rect x="7" y="12.5" width="9" height="1.5" rx="0.75" fill="#9fb2d3"/>
+  <g transform="translate(16.5 16) rotate(40) scale(0.17)">
+    <path d="M0-52C20-40 26-14 14 10 8 18 3 22 0 24-3 22-9 18-13 12-22-6-16-36 0-52z" fill="url(#quill)"/>
+    <path d="M0-52C-4-30-4-6 0 24" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="2"/>
+    <path d="M-1 24h2l1 22-2 12-2-12z" fill="#185abd"/>
+  </g>
+</svg>

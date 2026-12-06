@@ -1,0 +1,324 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the com.oculusdesktop.quill package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: com.oculusdesktop.quill\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 13:46-0500\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: src/MainWindow.vala:27 src/MainWindow.vala:80 src/MainWindow.vala:297
+#: data/com.oculusdesktop.quill.desktop.in:5
+#: data/com.oculusdesktop.quill.metainfo.xml.in:9
+msgid "Quill"
+msgstr ""
+
+#: src/MainWindow.vala:43
+msgid "Open…"
+msgstr ""
+
+#: src/MainWindow.vala:48 src/MainWindow.vala:275
+msgid "Undo"
+msgstr ""
+
+#: src/MainWindow.vala:53 src/MainWindow.vala:277
+msgid "Redo"
+msgstr ""
+
+#: src/MainWindow.vala:58 src/MainWindow.vala:340
+msgid "Save"
+msgstr ""
+
+#: src/MainWindow.vala:63
+msgid "Save As…"
+msgstr ""
+
+#: src/MainWindow.vala:64
+msgid "Export as PDF…"
+msgstr ""
+
+#: src/MainWindow.vala:66
+msgid "About Quill"
+msgstr ""
+
+#: src/MainWindow.vala:71
+msgid "Menu"
+msgstr ""
+
+#: src/MainWindow.vala:76
+msgid "Find…"
+msgstr ""
+
+#: src/MainWindow.vala:95
+msgid "Write Something"
+msgstr ""
+
+#: src/MainWindow.vala:96
+msgid ""
+"Open a document to read it here. Quill opens DOCX, ODT, RTF, Markdown and "
+"plain text."
+msgstr ""
+
+#: src/MainWindow.vala:101
+msgid "Open a Document"
+msgstr ""
+
+#: src/MainWindow.vala:102
+msgid "Choose a file from your computer"
+msgstr ""
+
+#: src/MainWindow.vala:194
+msgid "Documents"
+msgstr ""
+
+#: src/MainWindow.vala:227
+msgid "Save changes before opening another document?"
+msgstr ""
+
+#: src/MainWindow.vala:275
+#, c-format
+msgid "Undo %s"
+msgstr ""
+
+#: src/MainWindow.vala:277
+#, c-format
+msgid "Redo %s"
+msgstr ""
+
+#: src/MainWindow.vala:301
+msgid ""
+"Write and edit documents. Quill is not affiliated with or endorsed by "
+"Microsoft."
+msgstr ""
+
+#: src/MainWindow.vala:306
+msgid "translator-credits"
+msgstr ""
+
+#: src/MainWindow.vala:314
+msgid "Document engine"
+msgstr ""
+
+#: src/MainWindow.vala:339
+msgid "If you don’t save, your changes will be lost."
+msgstr ""
+
+#: src/MainWindow.vala:340
+msgid "Cancel"
+msgstr ""
+
+#: src/MainWindow.vala:340
+msgid "Discard Changes"
+msgstr ""
+
+#: src/MainWindow.vala:352
+msgid "this document"
+msgstr ""
+
+#: src/MainWindow.vala:353
+#, c-format
+msgid "Save changes to “%s” before closing?"
+msgstr ""
+
+#: src/MainWindow.vala:399
+msgid "Save As"
+msgstr ""
+
+#: src/MainWindow.vala:423
+msgid "Export as PDF"
+msgstr ""
+
+#: src/MainWindow.vala:433
+#, c-format
+msgid "Couldn’t export “%s”"
+msgstr ""
+
+#: src/MainWindow.vala:437
+#, c-format
+msgid "Exported “%s”"
+msgstr ""
+
+#: src/MainWindow.vala:442
+msgid "Untitled"
+msgstr ""
+
+#: src/MainWindow.vala:479
+#, c-format
+msgid "Couldn’t save “%s”"
+msgstr ""
+
+#: src/MainWindow.vala:484
+#, c-format
+msgid "Couldn’t open “%s”"
+msgstr ""
+
+#: src/Widgets/DocumentView.vala:170
+msgid "Zoom Out"
+msgstr ""
+
+#: src/Widgets/DocumentView.vala:176
+msgid "Reset Zoom"
+msgstr ""
+
+#: src/Widgets/DocumentView.vala:183
+msgid "Zoom In"
+msgstr ""
+
+#: src/Widgets/DocumentView.vala:189
+msgid "Fit Page Width"
+msgstr ""
+
+#: src/Widgets/DocumentView.vala:220
+msgid "The document could not be read."
+msgstr ""
+
+#: src/Widgets/DocumentView.vala:338
+#, c-format
+msgid "Page %d of %d"
+msgstr ""
+
+#: src/Widgets/DocumentView.vala:766
+msgid "Find in document"
+msgstr ""
+
+#: src/Widgets/DocumentView.vala:774
+msgid "Previous Match"
+msgstr ""
+
+#: src/Widgets/DocumentView.vala:777
+msgid "Next Match"
+msgstr ""
+
+#: src/Widgets/DocumentView.vala:825
+msgid "No matches"
+msgstr ""
+
+#: src/Widgets/DocumentView.vala:828
+#, c-format
+msgid "%d match"
+msgid_plural "%d matches"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/Widgets/DocumentView.vala:837
+msgid "Bold"
+msgstr ""
+
+#: src/Widgets/DocumentView.vala:842
+msgid "Italic"
+msgstr ""
+
+#: src/Widgets/DocumentView.vala:847
+msgid "Underline"
+msgstr ""
+
+#: src/Widgets/DocumentView.vala:856
+msgid "Font Size"
+msgstr ""
+
+#: data/com.oculusdesktop.quill.desktop.in:6
+msgid "Word Processor"
+msgstr ""
+
+#: data/com.oculusdesktop.quill.desktop.in:7
+#: data/com.oculusdesktop.quill.metainfo.xml.in:10
+msgid "Write and edit documents"
+msgstr ""
+
+#: data/com.oculusdesktop.quill.desktop.in:9
+msgid "word;processor;document;docx;doc;odt;rtf;writer;office;text;"
+msgstr ""
+
+#: data/com.oculusdesktop.quill.metainfo.xml.in:12
+msgid ""
+"Quill is a word processor for Oculus Desktop. Open a document, edit it, and "
+"save it again."
+msgstr ""
+
+#: data/com.oculusdesktop.quill.metainfo.xml.in:14
+msgid ""
+"Opens and saves DOCX, ODT, RTF, HTML, Markdown and plain text, and opens "
+"legacy DOC files"
+msgstr ""
+
+#: data/com.oculusdesktop.quill.metainfo.xml.in:15
+msgid "Shows real pages with zoom, and follows the caret as you type"
+msgstr ""
+
+#: data/com.oculusdesktop.quill.metainfo.xml.in:16
+msgid "Bold, italic, underline and font size, undo and redo, and find"
+msgstr ""
+
+#: data/com.oculusdesktop.quill.metainfo.xml.in:17
+msgid "Exports to PDF"
+msgstr ""
+
+#: data/com.oculusdesktop.quill.metainfo.xml.in:19
+msgid ""
+"Quill's interface is native to Oculus Desktop. Documents are laid out and "
+"rendered by the open-source WordCraft engine, which is available under the "
+"MIT or Apache-2.0 licenses."
+msgstr ""
+
+#: data/com.oculusdesktop.quill.metainfo.xml.in:20
+msgid ""
+"Quill is early software. Complex documents may not look exactly as they do "
+"in other word processors, and some features such as lists, alignment and "
+"spell checking are not here yet. Quill is not affiliated with or endorsed by "
+"Microsoft."
+msgstr ""
+
+#: data/com.oculusdesktop.quill.metainfo.xml.in:28
+msgid "word processor"
+msgstr ""
+
+#: data/com.oculusdesktop.quill.metainfo.xml.in:29
+msgid "document"
+msgstr ""
+
+#: data/com.oculusdesktop.quill.metainfo.xml.in:30
+msgid "docx"
+msgstr ""
+
+#: data/com.oculusdesktop.quill.metainfo.xml.in:31
+msgid "odt"
+msgstr ""
+
+#: data/com.oculusdesktop.quill.metainfo.xml.in:32
+msgid "writer"
+msgstr ""
+
+#: data/com.oculusdesktop.quill.metainfo.xml.in:33
+msgid "office"
+msgstr ""
+
+#: data/com.oculusdesktop.quill.metainfo.xml.in:38
+msgid "Editing a document"
+msgstr ""
+
+#: data/com.oculusdesktop.quill.metainfo.xml.in:42
+msgid "Finding text"
+msgstr ""
+
+#: data/com.oculusdesktop.quill.metainfo.xml.in:46
+msgid "Dark style"
+msgstr ""
+
+#: data/com.oculusdesktop.quill.metainfo.xml.in:80
+msgid "Oculus Desktop Project"
+msgstr ""
+
+#: data/com.oculusdesktop.quill.metainfo.xml.in:86
+msgid "First preview: open, view, edit and save documents, and export to PDF."
+msgstr ""

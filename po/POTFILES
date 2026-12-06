@@ -1,6 +1,4 @@
-src/Application.vala
 src/MainWindow.vala
+src/Widgets/DocumentView.vala
 data/com.oculusdesktop.quill.desktop.in
 data/com.oculusdesktop.quill.metainfo.xml.in
-src/Widgets/DocumentView.vala
-src/Engine/Session.vala

@@ -6,8 +6,8 @@ Name=Quill
 GenericName=Word Processor
 Comment=Write and edit documents
 Categories=Office;WordProcessor;
-Keywords=word;processor;document;docx;odt;rtf;writer;office;
-MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.oasis.opendocument.text;application/rtf;text/markdown;
+Keywords=word;processor;document;docx;doc;odt;rtf;writer;office;text;
+MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.oasis.opendocument.text;application/rtf;application/msword;text/markdown;
 
 Icon=com.oculusdesktop.quill
 Exec=com.oculusdesktop.quill %U

@@ -9,10 +9,44 @@
   <name>Quill</name>
   <summary>Write and edit documents</summary>
   <description>
-    <p>Quill is a word processor for Oculus Desktop. It opens and saves DOCX, ODT, RTF, HTML, Markdown and plain text, and exports to PDF.</p>
+    <p>Quill is a word processor for Oculus Desktop. Open a document, edit it, and save it again.</p>
+    <ul>
+      <li>Opens and saves DOCX, ODT, RTF, HTML, Markdown and plain text, and opens legacy DOC files</li>
+      <li>Shows real pages with zoom, and follows the caret as you type</li>
+      <li>Bold, italic, underline and font size, undo and redo, and find</li>
+      <li>Exports to PDF</li>
+    </ul>
     <p>Quill's interface is native to Oculus Desktop. Documents are laid out and rendered by the open-source WordCraft engine, which is available under the MIT or Apache-2.0 licenses.</p>
-    <p>Quill is early software. Complex documents may not look exactly as they do in other word processors. Quill is not affiliated with or endorsed by Microsoft.</p>
+    <p>Quill is early software. Complex documents may not look exactly as they do in other word processors, and some features such as lists, alignment and spell checking are not here yet. Quill is not affiliated with or endorsed by Microsoft.</p>
   </description>
+
+  <categories>
+    <category>Office</category>
+    <category>WordProcessor</category>
+  </categories>
+  <keywords>
+    <keyword>word processor</keyword>
+    <keyword>document</keyword>
+    <keyword>docx</keyword>
+    <keyword>odt</keyword>
+    <keyword>writer</keyword>
+    <keyword>office</keyword>
+  </keywords>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>Editing a document</caption>
+      <image type="source" width="1280" height="720">https://raw.githubusercontent.com/oculus-desktop/oculus-quill/main/data/screenshots/editing.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Finding text</caption>
+      <image type="source" width="1280" height="720">https://raw.githubusercontent.com/oculus-desktop/oculus-quill/main/data/screenshots/find.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Dark style</caption>
+      <image type="source" width="1280" height="720">https://raw.githubusercontent.com/oculus-desktop/oculus-quill/main/data/screenshots/dark.png</image>
+    </screenshot>
+  </screenshots>
 
   <branding>
     <color type="primary" scheme_preference="light">#4a7bd0</color>
@@ -23,10 +57,19 @@
 
   <provides>
     <binary>com.oculusdesktop.quill</binary>
+    <mediatype>application/vnd.openxmlformats-officedocument.wordprocessingml.document</mediatype>
+    <mediatype>application/vnd.oasis.opendocument.text</mediatype>
+    <mediatype>application/rtf</mediatype>
+    <mediatype>application/msword</mediatype>
+    <mediatype>text/markdown</mediatype>
   </provides>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
   <supports>
     <control>pointing</control>
     <control>keyboard</control>
+    <control>touch</control>
   </supports>
 
   <url type="homepage">https://oculusdesktop.com/</url>
@@ -40,7 +83,7 @@
   <releases>
     <release version="0.1.0" date="2026-12-06">
       <description>
-        <p>Initial scaffolding.</p>
+        <p>First preview: open, view, edit and save documents, and export to PDF.</p>
       </description>
     </release>
   </releases>

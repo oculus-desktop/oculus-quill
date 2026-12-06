@@ -750,6 +750,12 @@ public class Quill.DocumentView : Gtk.Box {
 
     // --- Find ------------------------------------------------------------------------------
 
+    /** Opens the find bar and searches for `text`. */
+    public void find (string text) {
+        show_find ();
+        search_entry.text = text;
+    }
+
     public void show_find () {
         search_bar.search_mode_enabled = true;
         search_entry.grab_focus ();
@@ -758,8 +764,7 @@ public class Quill.DocumentView : Gtk.Box {
     private Gtk.Widget build_search_bar () {
         search_entry = new Gtk.SearchEntry () {
             placeholder_text = _("Find in document"),
-            hexpand = true,
-            width_chars = 28
+            width_chars = 32
         };
         search_status = new Gtk.Label ("");
         search_status.add_css_class ("dim-label");

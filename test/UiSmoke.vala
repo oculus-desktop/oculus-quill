@@ -29,8 +29,8 @@ void spin (uint ms) {
     wait_until (() => false, ms);
 }
 
-void screenshot (Gtk.Window window, string name) {
-    var dir = Environment.get_variable ("QUILL_SHOTS");
+void screenshot (Gtk.Window window, string name, string env = "QUILL_SHOTS") {
+    var dir = Environment.get_variable (env);
     if (dir == null) {
         return;
     }
@@ -413,6 +413,52 @@ int64 file_size (string path) {
     }
 }
 
+// Store screenshots for the AppStream metainfo. Only runs with QUILL_STORE_SHOTS=<dir>; with
+// QUILL_DARK also set it writes dark.png instead of the light ones.
+void test_store_screenshots () {
+    if (Environment.get_variable ("QUILL_STORE_SHOTS") == null) {
+        return;
+    }
+    var fixture = Environment.get_variable ("QUILL_FIXTURE");
+    var app = shared_app ();
+    var win = new MainWindow (app);
+    win.set_default_size (1280, 720);
+    app.add_window (win);
+    win.present ();
+    var view = win.document_view;
+    win.open_file (File.new_for_path (fixture));
+    assert (wait_until (() => view.page_count == 5 && has_texture (view, 0)));
+    print ("window %dx%d\n", win.get_width (), win.get_height ());
+
+    view.click_page_at (0, 330, 330);
+    assert (wait_until (() => view.edit_state.has_caret && view.edit_state.caret.y > 250));
+    view.commit_text ("Quill follows the caret as you type. ");
+    assert (wait_until (() => view.edit_state.dirty));
+    assert (wait_until (() => view.page_at (0).texture_revision == view.edit_state.revision));
+    spin (600);
+
+    if (Environment.get_variable ("QUILL_DARK") != null) {
+        screenshot (win, "dark.png", "QUILL_STORE_SHOTS");
+    } else {
+        screenshot (win, "editing.png", "QUILL_STORE_SHOTS");
+        view.find ("paragraph");
+        assert (wait_until (() => view.edit_state.has_selection));
+        spin (600);
+        screenshot (win, "find.png", "QUILL_STORE_SHOTS");
+    }
+    win.force_close ();
+}
+
+void test_about () {
+    var win = open_fixture ();
+    var before = Gtk.Window.list_toplevels ().length ();
+    win.activate_action ("about", null);
+    spin (500);
+    // The About dialog opens as a window of its own, without warnings (they are fatal here).
+    assert (Gtk.Window.list_toplevels ().length () == before + 1);
+    win.force_close ();
+}
+
 int main (string[] args) {
     if (!Gtk.init_check ()) {
         print ("no display, skipping\n");
@@ -437,5 +483,7 @@ int main (string[] args) {
     Test.add_func ("/ui/open-zoom-scroll", test_open_zoom_scroll);
     Test.add_func ("/ui/editing", test_editing);
     Test.add_func ("/ui/saving", test_saving);
+    Test.add_func ("/ui/about", test_about);
+    Test.add_func ("/ui/store-screenshots", test_store_screenshots);
     return Test.run ();
 }
