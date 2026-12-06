@@ -283,6 +283,18 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         var insert_bookmark = new SimpleAction ("insert-bookmark", null);
         insert_bookmark.activate.connect (() => InsertDialogs.bookmark (document_view, this));
         add_action (insert_bookmark);
+        var insert_equation = new SimpleAction ("insert-equation", null);
+        insert_equation.activate.connect (() => InsertDialogs.equation (document_view, this));
+        add_action (insert_equation);
+        var insert_text_box = new SimpleAction ("insert-text-box", null);
+        insert_text_box.activate.connect (() => InsertDialogs.text_box (document_view, this));
+        add_action (insert_text_box);
+        var insert_shape = new SimpleAction ("insert-shape", null);
+        insert_shape.activate.connect (() => InsertDialogs.shape (document_view, this));
+        add_action (insert_shape);
+        var insert_chart = new SimpleAction ("insert-chart", null);
+        insert_chart.activate.connect (() => InsertDialogs.chart (document_view, this));
+        add_action (insert_chart);
         var insert_symbol = new SimpleAction ("insert-symbol", null);
         insert_symbol.activate.connect (() => InsertDialogs.symbol (document_view, this));
         add_action (insert_symbol);

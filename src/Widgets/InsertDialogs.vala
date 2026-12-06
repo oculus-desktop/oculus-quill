@@ -250,4 +250,186 @@ namespace Quill.InsertDialogs {
         dialog.present (parent);
         text.grab_focus ();
     }
+
+    /** Equation: LaTeX or linear text, or one of the built-in examples. */
+    public void equation (DocumentView view, Gtk.Widget parent) {
+        string[] builtins = { "", "pythagoras", "quadratic", "binomial", "euler", "derivative", "gaussian", "fourier", "bayes" };
+        var example = new Gtk.DropDown.from_strings ({ _("Type below"), _("Pythagorean theorem"), _("Quadratic formula"),
+            _("Binomial theorem"), _("Euler’s identity"), _("Derivative"), _("Gaussian integral"),
+            _("Fourier series"), _("Bayes’ theorem") });
+        example.update_property (Gtk.AccessibleProperty.LABEL, _("Example"), -1);
+        var format = new Gtk.DropDown.from_strings ({ "LaTeX", _("Linear") });
+        format.update_property (Gtk.AccessibleProperty.LABEL, _("Input Format"), -1);
+        var text = new Gtk.Entry () { placeholder_text = "\\frac{a}{b} + x^2", activates_default = true };
+        text.update_property (Gtk.AccessibleProperty.LABEL, _("Equation"), -1);
+        var display = new Gtk.CheckButton.with_label (_("On its own line"));
+
+        var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 6);
+        box.append (example);
+        box.append (format);
+        box.append (text);
+        box.append (display);
+        var dialog = build (_("Insert Equation"), null, _("Insert"), box);
+        dialog.response.connect ((response) => {
+            if (response != "ok") {
+                return;
+            }
+            var b = new Json.Builder ();
+            b.begin_object ();
+            if (example.selected > 0) {
+                b.set_member_name ("builtin").add_string_value (builtins[example.selected]);
+            } else if (text.text.strip () != "") {
+                b.set_member_name (format.selected == 0 ? "latex" : "linear").add_string_value (text.text.strip ());
+            } else {
+                return;
+            }
+            b.set_member_name ("display").add_boolean_value (display.active);
+            b.set_member_name ("edit").add_boolean_value (false);
+            b.end_object ();
+            view.run.begin ("insert.equation", Json.to_string (b.get_root (), false));
+        });
+        dialog.present (parent);
+        text.grab_focus ();
+    }
+
+    /** Text Box: its text and size. */
+    public void text_box (DocumentView view, Gtk.Widget parent) {
+        var text = new Gtk.Entry () { placeholder_text = _("Text"), activates_default = true };
+        text.update_property (Gtk.AccessibleProperty.LABEL, _("Text Box Text"), -1);
+        var width = new Gtk.SpinButton.with_range (40, 600, 10) { value = 180 };
+        width.update_property (Gtk.AccessibleProperty.LABEL, _("Width (points)"), -1);
+        var height = new Gtk.SpinButton.with_range (20, 800, 10) { value = 80 };
+        height.update_property (Gtk.AccessibleProperty.LABEL, _("Height (points)"), -1);
+        var grid = new Gtk.Grid () { row_spacing = 6, column_spacing = 12, halign = Gtk.Align.CENTER };
+        grid.attach (text, 0, 0, 2);
+        grid.attach (new Gtk.Label (_("Width")) { halign = Gtk.Align.START }, 0, 1);
+        grid.attach (width, 1, 1);
+        grid.attach (new Gtk.Label (_("Height")) { halign = Gtk.Align.START }, 0, 2);
+        grid.attach (height, 1, 2);
+        var dialog = build (_("Insert Text Box"), null, _("Insert"), grid);
+        dialog.response.connect ((response) => {
+            if (response == "ok") {
+                var b = new Json.Builder ();
+                b.begin_object ()
+                    .set_member_name ("text").add_string_value (text.text)
+                    .set_member_name ("width").add_double_value (width.value)
+                    .set_member_name ("height").add_double_value (height.value)
+                    .end_object ();
+                view.run.begin ("insert.textBox", Json.to_string (b.get_root (), false));
+            }
+        });
+        dialog.present (parent);
+        text.grab_focus ();
+    }
+
+    private string hex_of (Gdk.RGBA c) {
+        return "%02X%02X%02X".printf ((int) Math.round (c.red * 255), (int) Math.round (c.green * 255),
+                                      (int) Math.round (c.blue * 255));
+    }
+
+    /** Shape: the kind, size and colours. */
+    public void shape (DocumentView view, Gtk.Widget parent) {
+        string[] kinds = { "rectangle", "roundedRectangle", "ellipse", "triangle", "diamond", "line", "arrow", "star", "heart" };
+        var kind = new Gtk.DropDown.from_strings ({ _("Rectangle"), _("Rounded Rectangle"), _("Ellipse"), _("Triangle"),
+            _("Diamond"), _("Line"), _("Arrow"), _("Star"), _("Heart") });
+        kind.update_property (Gtk.AccessibleProperty.LABEL, _("Shape"), -1);
+        var width = new Gtk.SpinButton.with_range (10, 600, 10) { value = 120 };
+        width.update_property (Gtk.AccessibleProperty.LABEL, _("Width (points)"), -1);
+        var height = new Gtk.SpinButton.with_range (10, 800, 10) { value = 80 };
+        height.update_property (Gtk.AccessibleProperty.LABEL, _("Height (points)"), -1);
+        var fill = new Gtk.ColorDialogButton (new Gtk.ColorDialog ()) { rgba = { 0.21f, 0.52f, 0.89f, 1 } };
+        fill.update_property (Gtk.AccessibleProperty.LABEL, _("Fill Colour"), -1);
+        var stroke = new Gtk.ColorDialogButton (new Gtk.ColorDialog ()) { rgba = { 0.1f, 0.1f, 0.1f, 1 } };
+        stroke.update_property (Gtk.AccessibleProperty.LABEL, _("Outline Colour"), -1);
+
+        var grid = new Gtk.Grid () { row_spacing = 6, column_spacing = 12, halign = Gtk.Align.CENTER };
+        grid.attach (kind, 0, 0, 2);
+        grid.attach (new Gtk.Label (_("Width")) { halign = Gtk.Align.START }, 0, 1);
+        grid.attach (width, 1, 1);
+        grid.attach (new Gtk.Label (_("Height")) { halign = Gtk.Align.START }, 0, 2);
+        grid.attach (height, 1, 2);
+        grid.attach (new Gtk.Label (_("Fill")) { halign = Gtk.Align.START }, 0, 3);
+        grid.attach (fill, 1, 3);
+        grid.attach (new Gtk.Label (_("Outline")) { halign = Gtk.Align.START }, 0, 4);
+        grid.attach (stroke, 1, 4);
+        var dialog = build (_("Insert Shape"), null, _("Insert"), grid);
+        dialog.response.connect ((response) => {
+            if (response == "ok") {
+                var b = new Json.Builder ();
+                b.begin_object ()
+                    .set_member_name ("kind").add_string_value (kinds[kind.selected])
+                    .set_member_name ("width").add_double_value (width.value)
+                    .set_member_name ("height").add_double_value (height.value)
+                    .set_member_name ("fill").add_string_value (hex_of (fill.get_rgba ()))
+                    .set_member_name ("stroke").add_string_value (hex_of (stroke.get_rgba ()))
+                    .end_object ();
+                view.run.begin ("insert.shape", Json.to_string (b.get_root (), false));
+            }
+        });
+        dialog.present (parent);
+    }
+
+    /** Chart: a type, a title and the data as comma-separated rows (a header row names the series). */
+    public void chart (DocumentView view, Gtk.Widget parent) {
+        string[] types = { "column", "columnStacked", "bar", "barStacked", "line", "area", "pie", "doughnut", "scatter" };
+        var type = new Gtk.DropDown.from_strings ({ _("Column"), _("Stacked Column"), _("Bar"), _("Stacked Bar"),
+            _("Line"), _("Area"), _("Pie"), _("Doughnut"), _("Scatter") });
+        type.update_property (Gtk.AccessibleProperty.LABEL, _("Chart Type"), -1);
+        var title = new Gtk.Entry () { placeholder_text = _("Chart title"), activates_default = true };
+        title.update_property (Gtk.AccessibleProperty.LABEL, _("Chart Title"), -1);
+        var data = new Gtk.TextView () { monospace = true, top_margin = 6, bottom_margin = 6, left_margin = 6, right_margin = 6 };
+        data.update_property (Gtk.AccessibleProperty.LABEL, _("Chart Data"), -1);
+        data.buffer.text = ",Series 1,Series 2\nQ1,4,2\nQ2,6,3\nQ3,5,5\nQ4,8,4";
+        var scroll = new Gtk.ScrolledWindow () { child = data, min_content_height = 120, min_content_width = 320 };
+        scroll.add_css_class ("card");
+        var hint = new Gtk.Label (_("One row per category. The first row names the series.")) { halign = Gtk.Align.START };
+        hint.add_css_class ("dim-label");
+        var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 6);
+        box.append (type);
+        box.append (title);
+        box.append (scroll);
+        box.append (hint);
+        var dialog = build (_("Insert Chart"), null, _("Insert"), box);
+        dialog.response.connect ((response) => {
+            if (response != "ok") {
+                return;
+            }
+            var rows = data.buffer.text.strip ().split ("\n");
+            if (rows.length < 2) {
+                return;
+            }
+            var header = rows[0].split (",");
+            var b = new Json.Builder ();
+            b.begin_object ()
+                .set_member_name ("type").add_string_value (types[type.selected])
+                .set_member_name ("title").add_string_value (title.text)
+                .set_member_name ("data").begin_object ()
+                .set_member_name ("categories").begin_array ();
+            for (int r = 1; r < rows.length; r++) {
+                b.add_string_value (rows[r].split (",")[0].strip ());
+            }
+            b.end_array ().set_member_name ("series").begin_array ();
+            for (int c = 1; c < header.length; c++) {
+                b.begin_object ().set_member_name ("name").add_string_value (header[c].strip ())
+                    .set_member_name ("values").begin_array ();
+                for (int r = 1; r < rows.length; r++) {
+                    var cells = rows[r].split (",");
+                    double number = 0;
+                    var valid = c < cells.length;
+                    if (valid) {
+                        valid = double.try_parse (cells[c].strip (), out number);
+                    }
+                    if (valid) {
+                        b.add_double_value (number);
+                    } else {
+                        b.add_null_value ();
+                    }
+                }
+                b.end_array ().end_object ();
+            }
+            b.end_array ().end_object ().end_object ();
+            view.run.begin ("insert.chart", Json.to_string (b.get_root (), false));
+        });
+        dialog.present (parent);
+    }
 }

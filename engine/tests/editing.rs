@@ -684,3 +684,19 @@ fn view_modes_succeed_and_report_through_view_state() {
     s.ok("view.hideWhiteSpace", json!({"value": true}));
     s.ok("view.hideWhiteSpace", json!({"value": false}));
 }
+
+#[test]
+fn insert_equation_text_box_shape_and_chart() {
+    let s = Session::sample();
+    s.ok("caret.set", json!({ "page": 0, "x": 150.0, "y": 300.0 }));
+    s.ok("insert.equation", json!({ "latex": "\\frac{a}{b}+x^2", "edit": false }));
+    s.ok("insert.equation", json!({ "builtin": "quadratic", "display": true, "edit": false }));
+    s.ok("insert.textBox", json!({ "text": "Boxed", "width": 180, "height": 60 }));
+    s.ok("insert.shape", json!({ "kind": "ellipse", "width": 100, "height": 60, "fill": "3584E4" }));
+    s.ok("insert.chart", json!({
+        "type": "column", "title": "Sales",
+        "data": { "categories": ["Q1", "Q2"], "series": [{ "name": "A", "values": [1, 2] }, { "name": "B", "values": [3, null] }] }
+    }));
+    assert!(s.state()["pages"].as_u64().unwrap() >= 5);
+    assert!(s.run("insert.chart", json!({ "type": "nonsense" })).is_err(), "unknown chart type is an error");
+}

@@ -389,6 +389,10 @@ public class Quill.FormatBar : Gtk.Box {
         objects.append (_("Table…"), "win.insert-table");
         objects.append (_("Link…"), "win.insert-link");
         objects.append (_("Symbol…"), "win.insert-symbol");
+        objects.append (_("Equation…"), "win.insert-equation");
+        objects.append (_("Text Box…"), "win.insert-text-box");
+        objects.append (_("Shape…"), "win.insert-shape");
+        objects.append (_("Chart…"), "win.insert-chart");
         objects.append (_("Bookmark…"), "win.insert-bookmark");
         menu.append_section (null, objects);
         var page = new Menu ();
