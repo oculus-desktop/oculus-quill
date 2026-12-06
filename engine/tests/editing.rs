@@ -723,3 +723,27 @@ fn clicking_an_object_selects_it_and_bounds_move_it() {
     s.ok("select.collapse", json!({ "end": true }));
     assert_eq!(s.ok("quill.selectObjectAt", json!({ "page": 0, "x": 320.0, "y": 420.0 }))["object"], true);
 }
+
+#[test]
+fn design_themes_style_sets_spacing_page_color_watermark_and_borders() {
+    let s = Session::sample();
+    let themes = s.ok("design.themes", json!({}));
+    let names: Vec<String> = themes.as_array().unwrap().iter().map(|t| t.as_str().unwrap().to_string()).collect();
+    assert!(names.len() > 3, "{names:?}");
+    s.ok("design.theme", json!({ "name": names[1] }));
+    s.ok("design.themeColors", json!({ "name": names[2] }));
+    s.ok("design.themeFonts", json!({ "heading": "Liberation Sans", "body": "Liberation Serif" }));
+    for set in ["basic", "lines", "shaded", "casual", "centered", "minimalist", "default"] {
+        s.ok("design.styleSet", json!({ "name": set }));
+    }
+    for sp in ["none", "compact", "tight", "open", "relaxed", "double", "default"] {
+        s.ok("design.paragraphSpacing", json!({ "value": sp }));
+    }
+    s.ok("design.pageColor", json!({ "color": "FFF3C4" }));
+    s.ok("design.pageColor", json!({ "color": null }));
+    s.ok("design.watermark", json!({ "text": "DRAFT", "diagonal": true, "color": "C0C0C0" }));
+    s.ok("design.watermark", json!({ "remove": true }));
+    s.ok("design.pageBorders", json!({ "kind": "box", "width": 1.5, "color": "3584E4", "style": "single", "applyTo": "document" }));
+    s.ok("design.pageBorders", json!({ "kind": "none" }));
+    assert!(s.run("design.theme", json!({ "name": "No Such Theme" })).is_err());
+}

@@ -385,6 +385,9 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         var full_screen = new SimpleAction ("full-screen", null);
         full_screen.activate.connect (() => { fullscreened = !fullscreened; });
         add_action (full_screen);
+        var design = new SimpleAction ("design", null);
+        design.activate.connect (() => DesignDialog.show.begin (document_view, this));
+        add_action (design);
         var footnote = new SimpleAction ("insert-footnote", null);
         footnote.activate.connect (() => InsertDialogs.note (document_view, this, false));
         add_action (footnote);
@@ -550,6 +553,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         view_section.append (_("Navigation Pane"), "win.navigation");
         view_section.append (_("Show Paragraph Marks"), "win.paragraph-marks");
         view_section.append (_("Page Setup…"), "win.page-setup");
+        view_section.append (_("Design…"), "win.design");
         view_section.append (_("Word Count"), "win.word-count");
         menu.append_section (null, view_section);
 
