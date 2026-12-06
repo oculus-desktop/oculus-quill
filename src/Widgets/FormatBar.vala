@@ -130,8 +130,8 @@ public class Quill.FormatBar : Gtk.Box {
         wrap.append (character);
 
         var scripts = linked ();
-        sub_button = toggle ("format-text-subscript-symbolic", _("Subscript"), null, "format.subscript");
-        super_button = toggle ("format-text-superscript-symbolic", _("Superscript"), null, "format.superscript");
+        sub_button = toggle (null, _("Subscript"), null, "format.subscript", "x₂");
+        super_button = toggle (null, _("Superscript"), null, "format.superscript", "x²");
         scripts.append (sub_button);
         scripts.append (super_button);
         wrap.append (scripts);
@@ -160,7 +160,7 @@ public class Quill.FormatBar : Gtk.Box {
         colors.append (color_button);
 
         var highlight = new Gtk.MenuButton () {
-            icon_name = "marker-symbolic",
+            icon_name = "color-select-symbolic",
             tooltip_text = _("Highlight Colour"),
             menu_model = highlight_menu ()
         };
@@ -355,12 +355,16 @@ public class Quill.FormatBar : Gtk.Box {
         return box;
     }
 
-    private Gtk.ToggleButton toggle (string icon, string label, string? action, string? engine_command) {
+    private Gtk.ToggleButton toggle (string? icon, string label, string? action, string? engine_command, string? text = null) {
         var button = new Gtk.ToggleButton () {
-            icon_name = icon,
             focus_on_click = false,
             tooltip_markup = action != null ? Application.accel_tooltip (action, label) : label
         };
+        if (icon != null) {
+            button.icon_name = icon;
+        } else {
+            button.label = text;
+        }
         button.update_property (Gtk.AccessibleProperty.LABEL, label, -1);
         if (engine_command != null) {
             button.toggled.connect (() => {

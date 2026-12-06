@@ -35,8 +35,7 @@ public class Quill.NavigationPane : Gtk.Box {
         stack.add_named (empty, "empty");
 
         comment_list = new Gtk.ListBox () { selection_mode = Gtk.SelectionMode.NONE };
-        comment_list.add_css_class ("boxed-list");
-        comment_list.margin_top = comment_list.margin_bottom = comment_list.margin_start = comment_list.margin_end = 6;
+        comment_list.add_css_class ("rich-list");
         comment_list.update_property (Gtk.AccessibleProperty.LABEL, _("Comments"), -1);
         var no_comments = new Granite.Placeholder (_("No Comments")) {
             description = _("Select text and choose New Comment to add one.")
@@ -183,31 +182,40 @@ public class Quill.NavigationPane : Gtk.Box {
             var c = node.get_object ();
             var id = c.get_int_member_with_default ("id", 0);
             var resolved = c.get_boolean_member_with_default ("resolved", false);
-            var entry = new Adw.ActionRow () {
-                title = Markup.escape_text (c.get_string_member_with_default ("author", "")),
-                subtitle = Markup.escape_text (c.get_string_member_with_default ("text", "")),
-                subtitle_lines = 0
+            var author = new Gtk.Label (c.get_string_member_with_default ("author", "")) {
+                halign = Gtk.Align.START, xalign = 0, ellipsize = Pango.EllipsizeMode.END
             };
-            if (resolved) {
-                entry.add_css_class ("dim-label");
-            }
+            author.add_css_class ("heading");
+            var text = new Gtk.Label (c.get_string_member_with_default ("text", "")) {
+                halign = Gtk.Align.START, xalign = 0, wrap = true, selectable = true
+            };
+            var column = new Gtk.Box (Gtk.Orientation.VERTICAL, 2) { hexpand = true };
+            column.append (author);
+            column.append (text);
             var resolve = new Gtk.ToggleButton () {
                 icon_name = "object-select-symbolic",
                 active = resolved,
-                valign = Gtk.Align.CENTER,
+                valign = Gtk.Align.START,
                 tooltip_text = _("Resolve")
             };
             resolve.add_css_class ("flat");
+            resolve.update_property (Gtk.AccessibleProperty.LABEL, _("Resolve"), -1);
             resolve.toggled.connect (() => view.run.begin ("review.resolveComment",
                 "{\"id\":%lld,\"value\":%s}".printf (id, resolve.active ? "true" : "false"), false));
             var remove = new Gtk.Button.from_icon_name ("edit-delete-symbolic") {
-                valign = Gtk.Align.CENTER,
+                valign = Gtk.Align.START,
                 tooltip_text = _("Delete Comment")
             };
             remove.add_css_class ("flat");
+            remove.update_property (Gtk.AccessibleProperty.LABEL, _("Delete Comment"), -1);
             remove.clicked.connect (() => view.run.begin ("review.deleteComment", "{\"id\":%lld}".printf (id), false));
-            entry.add_suffix (resolve);
-            entry.add_suffix (remove);
+            var entry = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
+            if (resolved) {
+                entry.add_css_class ("dim-label");
+            }
+            entry.append (column);
+            entry.append (resolve);
+            entry.append (remove);
             comment_list.append (entry);
         }
         comment_stack.visible_child_name = items.get_length () > 0 ? "list" : "empty";
@@ -234,8 +242,7 @@ public class Quill.NavigationPane : Gtk.Box {
         choose.clicked.connect (() => choose_recipients.begin ());
 
         merge_fields = new Gtk.Box (Gtk.Orientation.VERTICAL, 2);
-        var fields_label = new Gtk.Label (_("Insert Field")) { xalign = 0, margin_top = 12 };
-        fields_label.add_css_class ("heading");
+        var fields_label = new Granite.HeaderLabel (_("Insert Field")) { margin_top = 12 };
 
         merge_preview = new Gtk.ToggleButton.with_label (_("Preview Results"));
         merge_preview.toggled.connect (() => {

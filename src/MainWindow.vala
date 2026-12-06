@@ -9,6 +9,13 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
     private NavigationPane navigation_pane;
     private ReadAloud read_aloud;
     private Adw.OverlaySplitView split_view;
+    private bool reading = false;
+    private bool focused = false;
+
+    // The formatting bar has no place in focus mode or when only reading.
+    private void update_format_bar () {
+        document_view.set_format_bar_visible (!focused && !reading);
+    }
     private Gtk.HeaderBar header;
     private Gtk.Stack stack;
     private Adw.ToastOverlay toast_overlay;
@@ -370,6 +377,8 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             for (int i = 0; i < known.length; i++) {
                 if (known[i] == mode) {
                     view_mode.set_state (value);
+                    reading = mode == "read";
+                    update_format_bar ();
                     document_view.run.begin (commands[i], null, false);
                 }
             }
@@ -379,7 +388,8 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         focus_mode.change_state.connect ((value) => {
             focus_mode.set_state (value);
             header.visible = !value.get_boolean ();
-            document_view.set_format_bar_visible (!value.get_boolean ());
+            focused = value.get_boolean ();
+            update_format_bar ();
             fullscreened = value.get_boolean ();
         });
         add_action (focus_mode);

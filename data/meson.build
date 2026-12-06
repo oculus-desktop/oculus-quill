@@ -12,6 +12,12 @@ install_data(
     rename: meson.project_name() + '.svg'
 )
 
+# Symbolic icons the elementary icon theme lacks.
+install_data(
+    'icons/hicolor/symbolic/actions/format-line-spacing-symbolic.svg',
+    install_dir: join_paths(get_option('datadir'), 'icons', 'hicolor', 'symbolic', 'actions')
+)
+
 install_data(
     meson.project_name() + '.gschema.xml',
     install_dir: join_paths(get_option('datadir'), 'glib-2.0', 'schemas')
