@@ -52,12 +52,14 @@ public class Quill.FormatBar : Gtk.Box {
 
         // --- Insert and table tools ---------------------------------------------------------
         var insert = new Gtk.MenuButton () {
+            css_classes = { "flat" },
             label = _("Insert"),
             tooltip_text = _("Insert"),
             menu_model = insert_menu ()
         };
         insert.update_property (Gtk.AccessibleProperty.LABEL, _("Insert"), -1);
         table_button = new Gtk.MenuButton () {
+            css_classes = { "flat" },
             label = _("Table"),
             tooltip_text = _("Table Tools"),
             menu_model = table_menu (),
@@ -160,6 +162,8 @@ public class Quill.FormatBar : Gtk.Box {
         colors.append (color_button);
 
         var highlight = new Gtk.MenuButton () {
+
+            css_classes = { "flat" },
             icon_name = "color-select-symbolic",
             tooltip_text = _("Highlight Colour"),
             menu_model = highlight_menu ()
@@ -204,6 +208,8 @@ public class Quill.FormatBar : Gtk.Box {
         wrap.append (lists);
 
         var spacing = new Gtk.MenuButton () {
+
+            css_classes = { "flat" },
             icon_name = "format-line-spacing-symbolic",
             tooltip_text = _("Line Spacing"),
             menu_model = spacing_menu ()
@@ -212,6 +218,7 @@ public class Quill.FormatBar : Gtk.Box {
         wrap.append (spacing);
 
         painter_button = new Gtk.ToggleButton () {
+            css_classes = { "flat" },
             icon_name = "applications-graphics-symbolic",
             tooltip_text = _("Copy Formatting: click it, then select the text to format"),
             focus_on_click = false
@@ -226,6 +233,7 @@ public class Quill.FormatBar : Gtk.Box {
         var clean = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
         clean.append (painter_button);
         var change_case = new Gtk.MenuButton () {
+            css_classes = { "flat" },
             label = _("Aa"),
             tooltip_text = _("Change Case"),
             menu_model = case_menu ()
@@ -350,20 +358,20 @@ public class Quill.FormatBar : Gtk.Box {
     // --- Building blocks -------------------------------------------------------------------
 
     private static Gtk.Box linked () {
-        var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
-        box.add_css_class ("linked");
-        return box;
+        // Flat buttons side by side: an active toggle is the only one with a background.
+        return new Gtk.Box (Gtk.Orientation.HORIZONTAL, 2);
     }
 
     private Gtk.ToggleButton toggle (string? icon, string label, string? action, string? engine_command, string? text = null) {
         var button = new Gtk.ToggleButton () {
+            css_classes = { "flat" },
             focus_on_click = false,
             tooltip_markup = action != null ? Application.accel_tooltip (action, label) : label
         };
         if (icon != null) {
             button.icon_name = icon;
         } else {
-            button.label = text;
+            button.child = new Gtk.Label (text);
         }
         button.update_property (Gtk.AccessibleProperty.LABEL, label, -1);
         if (engine_command != null) {
@@ -378,6 +386,7 @@ public class Quill.FormatBar : Gtk.Box {
 
     private Gtk.Button plain (string icon, string label, string? action, string engine_command) {
         var button = new Gtk.Button.from_icon_name (icon) {
+            css_classes = { "flat" },
             focus_on_click = false,
             tooltip_markup = action != null ? Application.accel_tooltip (action, label) : label
         };

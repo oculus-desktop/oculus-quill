@@ -14,8 +14,8 @@ install_data(
 
 # Symbolic icons the elementary icon theme lacks.
 install_data(
-    'icons/hicolor/symbolic/actions/format-line-spacing-symbolic.svg',
-    install_dir: join_paths(get_option('datadir'), 'icons', 'hicolor', 'symbolic', 'actions')
+    'icons/hicolor/scalable/actions/format-line-spacing-symbolic.svg',
+    install_dir: join_paths(get_option('datadir'), 'icons', 'hicolor', 'scalable', 'actions')
 )
 
 install_data(

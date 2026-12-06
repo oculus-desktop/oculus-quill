@@ -9,6 +9,17 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
     private NavigationPane navigation_pane;
     private ReadAloud read_aloud;
     private Adw.OverlaySplitView split_view;
+    // Header bar buttons use the full-colour 24px icons, as the other Oculus apps do.
+    private static Gtk.Button toolbar_button (string icon, string action, string label) {
+        var button = new Gtk.Button () {
+            child = new Gtk.Image.from_icon_name (icon) { icon_size = Gtk.IconSize.LARGE },
+            tooltip_markup = Application.accel_tooltip (action, label),
+            action_name = action
+        };
+        button.update_property (Gtk.AccessibleProperty.LABEL, label, -1);
+        return button;
+    }
+
     private bool reading = false;
     private bool focused = false;
 
@@ -68,34 +79,19 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
 
         add_zoom_actions ();
 
-        var new_button = new Gtk.Button.from_icon_name ("document-new-symbolic") {
-            tooltip_markup = Application.accel_tooltip ("win.new", _("New Document")),
-            action_name = "win.new"
-        };
-        var open_button = new Gtk.Button.from_icon_name ("document-open-symbolic") {
-            tooltip_markup = Application.accel_tooltip ("win.open", _("Open…")),
-            action_name = "win.open"
-        };
-        save_button = new Gtk.Button.from_icon_name ("document-save-symbolic") {
-            tooltip_markup = Application.accel_tooltip ("win.save", _("Save")),
-            action_name = "win.save"
-        };
+        var new_button = toolbar_button ("document-new", "win.new", _("New Document"));
+        var open_button = toolbar_button ("document-open", "win.open", _("Open…"));
+        save_button = toolbar_button ("document-save", "win.save", _("Save"));
 
-        undo_button = new Gtk.Button.from_icon_name ("edit-undo-symbolic") {
-            tooltip_markup = Application.accel_tooltip ("win.undo", _("Undo")),
-            action_name = "win.undo"
-        };
-        redo_button = new Gtk.Button.from_icon_name ("edit-redo-symbolic") {
-            tooltip_markup = Application.accel_tooltip ("win.redo", _("Redo")),
-            action_name = "win.redo"
-        };
+        undo_button = toolbar_button ("edit-undo", "win.undo", _("Undo"));
+        redo_button = toolbar_button ("edit-redo", "win.redo", _("Redo"));
         var history = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
         history.add_css_class ("linked");
         history.append (undo_button);
         history.append (redo_button);
 
         var menu_button = new Gtk.MenuButton () {
-            icon_name = "open-menu-symbolic",
+            child = new Gtk.Image.from_icon_name ("open-menu") { icon_size = Gtk.IconSize.LARGE },
             popover = build_menu (),
             tooltip_text = _("Main Menu"),
             primary = true
