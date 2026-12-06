@@ -983,61 +983,57 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
     }
 
     private void show_shortcuts () {
-        var dialog = new Adw.ShortcutsDialog ();
-
-        var file = new Adw.ShortcutsSection (_("Documents"));
-        file.add (new Adw.ShortcutsItem.from_action (_("New Document"), "win.new"));
-        file.add (new Adw.ShortcutsItem.from_action (_("Open…"), "win.open"));
-        file.add (new Adw.ShortcutsItem.from_action (_("Save"), "win.save"));
-        file.add (new Adw.ShortcutsItem.from_action (_("Save As…"), "win.save-as"));
-        file.add (new Adw.ShortcutsItem.from_action (_("Quit"), "app.quit"));
-        dialog.add (file);
-
-        var editing = new Adw.ShortcutsSection (_("Editing"));
-        editing.add (new Adw.ShortcutsItem.from_action (_("Undo"), "win.undo"));
-        editing.add (new Adw.ShortcutsItem.from_action (_("Redo"), "win.redo"));
-        editing.add (new Adw.ShortcutsItem (_("Cut"), "<Control>x"));
-        editing.add (new Adw.ShortcutsItem (_("Copy"), "<Control>c"));
-        editing.add (new Adw.ShortcutsItem (_("Paste"), "<Control>v"));
-        editing.add (new Adw.ShortcutsItem (_("Paste Text Only"), "<Control><Shift>v"));
-        editing.add (new Adw.ShortcutsItem (_("Select All"), "<Control>a"));
-        editing.add (new Adw.ShortcutsItem.from_action (_("Bold"), "win.bold"));
-        editing.add (new Adw.ShortcutsItem.from_action (_("Italic"), "win.italic"));
-        editing.add (new Adw.ShortcutsItem.from_action (_("Underline"), "win.underline"));
-        dialog.add (editing);
-
-        var paragraph = new Adw.ShortcutsSection (_("Paragraphs"));
-        paragraph.add (new Adw.ShortcutsItem.from_action (_("Align Left"), "win.align-left"));
-        paragraph.add (new Adw.ShortcutsItem.from_action (_("Centre"), "win.align-center"));
-        paragraph.add (new Adw.ShortcutsItem.from_action (_("Align Right"), "win.align-right"));
-        paragraph.add (new Adw.ShortcutsItem.from_action (_("Justify"), "win.align-justify"));
-        paragraph.add (new Adw.ShortcutsItem.from_action (_("Bulleted List"), "win.bullets"));
-        paragraph.add (new Adw.ShortcutsItem.from_action (_("Numbered List"), "win.numbering"));
-        paragraph.add (new Adw.ShortcutsItem.from_action (_("Increase Indent"), "win.indent"));
-        paragraph.add (new Adw.ShortcutsItem.from_action (_("Decrease Indent"), "win.outdent"));
-        dialog.add (paragraph);
-
-        var navigation = new Adw.ShortcutsSection (_("Find and View"));
-        navigation.add (new Adw.ShortcutsItem.from_action (_("Find…"), "win.find"));
-        navigation.add (new Adw.ShortcutsItem.from_action (_("Find and Replace"), "win.replace"));
-        navigation.add (new Adw.ShortcutsItem.from_action (_("Insert Link…"), "win.insert-link"));
-        navigation.add (new Adw.ShortcutsItem.from_action (_("Go to Page…"), "win.goto-page"));
-        navigation.add (new Adw.ShortcutsItem.from_action (_("Navigation Pane"), "win.navigation"));
-        navigation.add (new Adw.ShortcutsItem.from_action (_("Word Count"), "win.word-count"));
-        navigation.add (new Adw.ShortcutsItem.from_action (_("Find Next"), "win.find-next"));
-        navigation.add (new Adw.ShortcutsItem.from_action (_("Find Previous"), "win.find-previous"));
-        navigation.add (new Adw.ShortcutsItem.from_action (_("Zoom In"), "win.zoom-in"));
-        navigation.add (new Adw.ShortcutsItem.from_action (_("Zoom Out"), "win.zoom-out"));
-        navigation.add (new Adw.ShortcutsItem.from_action (_("Reset Zoom"), "win.zoom-reset"));
-        navigation.add (new Adw.ShortcutsItem (_("Move Focus out of the Document"), "<Control>Tab"));
-        dialog.add (navigation);
-
-        var general = new Adw.ShortcutsSection (_("General"));
-        general.add (new Adw.ShortcutsItem.from_action (_("Preferences"), "win.preferences"));
-        general.add (new Adw.ShortcutsItem.from_action (_("Keyboard Shortcuts"), "win.shortcuts"));
-        dialog.add (general);
-
-        dialog.present (this);
+        var grid = new Quill.Form ();
+        grid.section (_("Documents"));
+        grid.shortcut (_("New Document"), "win.new", null);
+        grid.shortcut (_("Open…"), "win.open", null);
+        grid.shortcut (_("Save"), "win.save", null);
+        grid.shortcut (_("Save As…"), "win.save-as", null);
+        grid.shortcut (_("Quit"), "app.quit", null);
+        grid.section (_("Editing"));
+        grid.shortcut (_("Undo"), "win.undo", null);
+        grid.shortcut (_("Redo"), "win.redo", null);
+        grid.shortcut (_("Cut"), null, "<Control>x");
+        grid.shortcut (_("Copy"), null, "<Control>c");
+        grid.shortcut (_("Paste"), null, "<Control>v");
+        grid.shortcut (_("Paste Text Only"), null, "<Control><Shift>v");
+        grid.shortcut (_("Select All"), null, "<Control>a");
+        grid.shortcut (_("Bold"), "win.bold", null);
+        grid.shortcut (_("Italic"), "win.italic", null);
+        grid.shortcut (_("Underline"), "win.underline", null);
+        grid.section (_("Paragraphs"));
+        grid.shortcut (_("Align Left"), "win.align-left", null);
+        grid.shortcut (_("Centre"), "win.align-center", null);
+        grid.shortcut (_("Align Right"), "win.align-right", null);
+        grid.shortcut (_("Justify"), "win.align-justify", null);
+        grid.shortcut (_("Bulleted List"), "win.bullets", null);
+        grid.shortcut (_("Numbered List"), "win.numbering", null);
+        grid.shortcut (_("Increase Indent"), "win.indent", null);
+        grid.shortcut (_("Decrease Indent"), "win.outdent", null);
+        grid.section (_("Find and View"));
+        grid.shortcut (_("Find…"), "win.find", null);
+        grid.shortcut (_("Find and Replace"), "win.replace", null);
+        grid.shortcut (_("Insert Link…"), "win.insert-link", null);
+        grid.shortcut (_("Go to Page…"), "win.goto-page", null);
+        grid.shortcut (_("Navigation Pane"), "win.navigation", null);
+        grid.shortcut (_("Word Count"), "win.word-count", null);
+        grid.shortcut (_("Find Next"), "win.find-next", null);
+        grid.shortcut (_("Find Previous"), "win.find-previous", null);
+        grid.shortcut (_("Zoom In"), "win.zoom-in", null);
+        grid.shortcut (_("Zoom Out"), "win.zoom-out", null);
+        grid.shortcut (_("Reset Zoom"), "win.zoom-reset", null);
+        grid.shortcut (_("Move Focus out of the Document"), null, "<Control>Tab");
+        grid.section (_("General"));
+        grid.shortcut (_("Preferences"), "win.preferences", null);
+        grid.shortcut (_("Keyboard Shortcuts"), "win.shortcuts", null);
+        var scroll = new Gtk.ScrolledWindow () {
+            child = grid,
+            hscrollbar_policy = Gtk.PolicyType.NEVER,
+            propagate_natural_height = true,
+            max_content_height = 520,
+            min_content_width = 420
+        };
+        new Quill.Panel (_("Keyboard Shortcuts"), scroll).show_over (this);
     }
 
     private void apply_open_zoom () {
@@ -1047,26 +1043,21 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
     }
 
     private void show_about () {
-        var dialog = new Adw.AboutDialog () {
-            application_name = _("Quill"),
-            application_icon = "com.oculusdesktop.quill",
-            developer_name = "Oculus Desktop Project",
+        var dialog = new Gtk.AboutDialog () {
+            transient_for = this,
+            modal = true,
+            program_name = _("Quill"),
+            logo_icon_name = "com.oculusdesktop.quill",
             version = VERSION,
             comments = _("Write and edit documents. Quill is not affiliated with or endorsed by Microsoft."),
             website = "https://oculusdesktop.com/",
-            issue_url = "https://github.com/oculus-desktop/oculus-quill/issues",
             copyright = "© 2026 Oculus Desktop Project",
             license_type = Gtk.License.GPL_3_0,
+            authors = { "Oculus Desktop Project" },
             translator_credits = _("translator-credits")
         };
-        dialog.add_legal_section (
-            "WordCraft",
-            "© 2026 ArtCraft Team and the WordCraft contributors",
-            Gtk.License.MIT_X11,
-            null
-        );
-        dialog.add_acknowledgement_section (_("Document engine"), { "WordCraft https://github.com/storytold/wordcraft" });
-        dialog.present (this);
+        dialog.add_credit_section (_("Document engine"), { "WordCraft https://github.com/storytold/wordcraft" });
+        dialog.present ();
     }
 
     // --- Saving ----------------------------------------------------------------------------

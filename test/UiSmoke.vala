@@ -502,6 +502,13 @@ void test_tour () {
     tour_shot ("focus-mode", "t16-focus.png");
     tour_shot ("paragraph-marks", "t17-marks.png");
     tour_shot ("view-mode", "t18-read-mode.png");
+    tour_shot ("shortcuts", "t19-shortcuts.png");
+    tour_shot ("preferences", "t20-preferences.png");
+    tour_shot ("insert-symbol", "t21-symbol.png");
+    tour_shot ("goto-page", "t22-goto.png");
+    tour_shot ("new-comment", "t23-comment.png", "edit.selectAll");
+    tour_shot ("insert-header", "t24-header.png");
+    tour_shot ("about", "t25-about.png");
 }
 
 void test_new_document () {

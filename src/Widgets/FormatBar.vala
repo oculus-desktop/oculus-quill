@@ -118,6 +118,7 @@ public class Quill.FormatBar : Gtk.Box {
         face.append (font_dropdown);
         face.append (size_spin);
         wrap.append (face);
+        wrap.append (separator ());
 
         // --- Character styling ------------------------------------------------------------
         var character = linked ();
@@ -130,10 +131,11 @@ public class Quill.FormatBar : Gtk.Box {
         character.append (underline_button);
         character.append (strike_button);
         wrap.append (character);
+        wrap.append (separator ());
 
         var scripts = linked ();
-        sub_button = toggle (null, _("Subscript"), null, "format.subscript", "x₂");
-        super_button = toggle (null, _("Superscript"), null, "format.superscript", "x²");
+        sub_button = toggle ("format-text-subscript-symbolic", _("Subscript"), null, "format.subscript");
+        super_button = toggle ("format-text-superscript-symbolic", _("Superscript"), null, "format.superscript");
         scripts.append (sub_button);
         scripts.append (super_button);
         wrap.append (scripts);
@@ -147,6 +149,7 @@ public class Quill.FormatBar : Gtk.Box {
             tooltip_text = _("Text Colour"),
             rgba = Gdk.RGBA () { red = 0, green = 0, blue = 0, alpha = 1 }
         };
+        color_button.add_css_class ("quill-swatch");
         color_button.update_property (Gtk.AccessibleProperty.LABEL, _("Text Colour"), -1);
         color_button.notify["rgba"].connect (() => {
             if (!syncing) {
@@ -171,6 +174,7 @@ public class Quill.FormatBar : Gtk.Box {
         highlight.update_property (Gtk.AccessibleProperty.LABEL, _("Highlight Colour"), -1);
         colors.append (highlight);
         wrap.append (colors);
+        wrap.append (separator ());
 
         // --- Paragraph ------------------------------------------------------------------------
         var alignment = linked ();
@@ -195,6 +199,7 @@ public class Quill.FormatBar : Gtk.Box {
             alignment.append (button);
         }
         wrap.append (alignment);
+        wrap.append (separator ());
 
         var lists = linked ();
         bullets_button = toggle ("view-list-bullet-symbolic", _("Bulleted List"), "win.bullets", "para.bullets");
@@ -356,6 +361,10 @@ public class Quill.FormatBar : Gtk.Box {
     }
 
     // --- Building blocks -------------------------------------------------------------------
+
+    private static Gtk.Separator separator () {
+        return new Gtk.Separator (Gtk.Orientation.VERTICAL) { margin_top = 4, margin_bottom = 4 };
+    }
 
     private static Gtk.Box linked () {
         // Flat buttons side by side: an active toggle is the only one with a background.

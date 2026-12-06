@@ -13,7 +13,8 @@ install_data(
 )
 
 # Icons the elementary icon theme lacks: the symbolic line-spacing glyph and the dialog icons.
-foreach icon : ['format-line-spacing-symbolic', 'quill-insert-table', 'quill-insert-footnote',
+foreach icon : ['format-line-spacing-symbolic', 'format-text-subscript-symbolic',
+                'format-text-superscript-symbolic', 'quill-insert-table', 'quill-insert-footnote',
                 'quill-insert-toc', 'quill-insert-citation']
     install_data(
         'icons/hicolor/scalable/actions/@0@.svg'.format(icon),

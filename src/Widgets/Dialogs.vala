@@ -148,6 +148,34 @@ namespace Quill {
             attach (header, 0, next_row++, 2);
         }
 
+        /** A shortcut row: the label, and the accelerator of an action or a literal one. */
+        public void shortcut (string label, string? action, string? accel) {
+            string text = "";
+            if (action != null) {
+                var app = GLib.Application.get_default () as Gtk.Application;
+                var accels = app != null ? app.get_accels_for_action (action) : null;
+                if (accels != null && accels.length > 0) {
+                    text = accel_label (accels[0]);
+                }
+            } else if (accel != null) {
+                text = accel_label (accel);
+            }
+            var l = new Gtk.Label (label) { halign = Gtk.Align.START, xalign = 0, hexpand = true };
+            var k = new Gtk.Label (text) { halign = Gtk.Align.END };
+            k.add_css_class ("dim-label");
+            attach (l, 0, next_row);
+            attach (k, 1, next_row++);
+        }
+
+        private static string accel_label (string accel) {
+            uint key;
+            Gdk.ModifierType mods;
+            if (Gtk.accelerator_parse (accel, out key, out mods)) {
+                return Gtk.accelerator_get_label (key, mods);
+            }
+            return accel;
+        }
+
         public void row (string label, Gtk.Widget control) {
             var l = new Gtk.Label (label) { halign = Gtk.Align.END, xalign = 1 };
             l.mnemonic_widget = control;

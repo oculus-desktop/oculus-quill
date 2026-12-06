@@ -14,6 +14,18 @@ namespace Quill.Style {
                             0 6px 18px alpha(black, 0.16);
             }
 
+            /* The text colour is a small round swatch, like the other colour buttons. */
+            colorbutton.quill-swatch button {
+                min-width: 0;
+                padding: 4px 6px;
+            }
+
+            colorbutton.quill-swatch colorswatch {
+                min-width: 18px;
+                min-height: 18px;
+                border-radius: 50%;
+            }
+
             .quill-canvas {
                 background-color: alpha(currentColor, 0.06);
             }
