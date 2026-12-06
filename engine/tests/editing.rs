@@ -747,3 +747,30 @@ fn design_themes_style_sets_spacing_page_color_watermark_and_borders() {
     s.ok("design.pageBorders", json!({ "kind": "none" }));
     assert!(s.run("design.theme", json!({ "name": "No Such Theme" })).is_err());
 }
+
+#[test]
+fn citations_bibliography_index_and_cross_references() {
+    let s = Session::sample();
+    s.ok("caret.set", json!({ "page": 0, "x": 150.0, "y": 300.0 }));
+    let cited = s.ok("references.citation", json!({
+        "source": { "kind": "book", "author": "Smith, Ann", "title": "On Foxes", "year": "2020", "publisher": "Pen House" }
+    }));
+    let tag = cited["tag"].as_str().unwrap().to_string();
+    assert!(!tag.is_empty());
+    assert_eq!(s.ok("references.sources", json!({}))[0]["title"], "On Foxes");
+    for style in ["APA", "MLA", "Chicago"] {
+        s.ok("references.citationStyle", json!({ "style": style }));
+    }
+    assert!(s.run("references.citationStyle", json!({ "style": "Nonsense" })).is_err());
+    s.ok("references.citation", json!({ "tag": tag, "pages": "12-14" }));
+    s.ok("references.bibliography", json!({}));
+
+    s.ok("select.word", json!({}));
+    s.ok("references.markEntry", json!({ "entry": "foxes" }));
+    s.ok("references.index", json!({ "type": "indented", "columns": 2 }));
+    s.ok("references.updateIndex", json!({}));
+
+    let targets = s.ok("insert.crossReference", json!({}));
+    eprintln!("XREF {targets}");
+    s.ok("references.tableOfFigures", json!({ "label": "Figure" }));
+}

@@ -432,4 +432,174 @@ namespace Quill.InsertDialogs {
         });
         dialog.present (parent);
     }
+
+    private Gtk.Entry labelled_entry (Gtk.Grid grid, int row, string label, string placeholder = "") {
+        var entry = new Gtk.Entry () { placeholder_text = placeholder, hexpand = true, activates_default = true };
+        entry.update_property (Gtk.AccessibleProperty.LABEL, label, -1);
+        grid.attach (new Gtk.Label (label) { halign = Gtk.Align.START }, 0, row);
+        grid.attach (entry, 1, row);
+        return entry;
+    }
+
+    /** Citation: cite a source already in the document, or describe a new one. */
+    public async void citation (DocumentView view, Gtk.Widget parent) {
+        string[] tags = {};
+        string[] names = {};
+        var sources = yield view.run ("references.sources", null, false);
+        if (sources.ok && sources.result != null) {
+            try {
+                var parser = new Json.Parser ();
+                parser.load_from_data (sources.result);
+                foreach (var node in parser.get_root ().get_array ().get_elements ()) {
+                    var o = node.get_object ();
+                    tags += o.get_string_member_with_default ("tag", "");
+                    names += "%s — %s".printf (o.get_string_member_with_default ("author", ""),
+                        o.get_string_member_with_default ("title", ""));
+                }
+            } catch (Error e) {
+                debug ("bad sources: %s", e.message);
+            }
+        }
+        var existing = new Gtk.StringList (null);
+        existing.append (_("New Source"));
+        foreach (var name in names) {
+            existing.append (name);
+        }
+        var which = new Gtk.DropDown (existing, null);
+        which.update_property (Gtk.AccessibleProperty.LABEL, _("Source"), -1);
+
+        var grid = new Gtk.Grid () { row_spacing = 6, column_spacing = 12 };
+        var kind = new Gtk.DropDown.from_strings ({ _("Book"), _("Journal Article"), _("Website"), _("Report"), _("Other") });
+        kind.update_property (Gtk.AccessibleProperty.LABEL, _("Type"), -1);
+        grid.attach (new Gtk.Label (_("Type")) { halign = Gtk.Align.START }, 0, 0);
+        grid.attach (kind, 1, 0);
+        var author = labelled_entry (grid, 1, _("Author"), _("Last, First"));
+        var title = labelled_entry (grid, 2, _("Title"));
+        var year = labelled_entry (grid, 3, _("Year"));
+        var publisher = labelled_entry (grid, 4, _("Publisher"));
+        var url = labelled_entry (grid, 5, _("Web Address"));
+        var pages = labelled_entry (grid, 6, _("Pages"), _("Optional"));
+        which.notify["selected"].connect (() => grid.sensitive = which.selected == 0);
+
+        var style = new Gtk.DropDown.from_strings ({ "APA", "MLA", "Chicago" });
+        style.update_property (Gtk.AccessibleProperty.LABEL, _("Citation Style"), -1);
+        var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 8);
+        box.append (which);
+        box.append (grid);
+        box.append (style);
+
+        var dialog = build (_("Insert Citation"), null, _("Insert"), box);
+        dialog.response.connect ((response) => {
+            if (response != "ok") {
+                return;
+            }
+            string[] kinds = { "book", "article", "website", "report", "other" };
+            var styles = new string[] { "APA", "MLA", "Chicago" };
+            send_citation.begin (view, styles[style.selected], which.selected > 0 ? tags[which.selected - 1] : null,
+                kinds[kind.selected], author.text.strip (), title.text.strip (), year.text.strip (),
+                publisher.text.strip (), url.text.strip (), pages.text.strip ());
+        });
+        dialog.present (parent);
+    }
+
+    private async void send_citation (DocumentView view, string style, string? tag, string kind, string author,
+                                      string title, string year, string publisher, string url, string pages) {
+        yield view.run ("references.citationStyle", json_object ({ "style" }, { style }), false);
+        var b = new Json.Builder ();
+        b.begin_object ();
+        if (tag != null) {
+            b.set_member_name ("tag").add_string_value (tag);
+        } else {
+            if (author == "" && title == "") {
+                return;
+            }
+            b.set_member_name ("source").begin_object ()
+                .set_member_name ("kind").add_string_value (kind)
+                .set_member_name ("author").add_string_value (author)
+                .set_member_name ("title").add_string_value (title)
+                .set_member_name ("year").add_string_value (year)
+                .set_member_name ("publisher").add_string_value (publisher)
+                .set_member_name ("url").add_string_value (url)
+                .end_object ();
+        }
+        if (pages != "") {
+            b.set_member_name ("pages").add_string_value (pages);
+        }
+        b.end_object ();
+        yield view.run ("references.citation", Json.to_string (b.get_root (), false));
+    }
+
+    /** Mark Entry (the selection, or typed) and Insert Index. */
+    public void index_entry (DocumentView view, Gtk.Widget parent) {
+        var grid = new Gtk.Grid () { row_spacing = 6, column_spacing = 12 };
+        var entry = labelled_entry (grid, 0, _("Entry"), _("Uses the selected text when empty"));
+        var sub = labelled_entry (grid, 1, _("Subentry"));
+        var all = new Gtk.CheckButton.with_label (_("Mark every occurrence"));
+        grid.attach (all, 0, 2, 2);
+        var dialog = build (_("Mark Index Entry"), null, _("Mark"), grid);
+        dialog.response.connect ((response) => {
+            if (response != "ok") {
+                return;
+            }
+            var b = new Json.Builder ();
+            b.begin_object ();
+            if (entry.text.strip () != "") {
+                b.set_member_name ("entry").add_string_value (entry.text.strip ());
+            }
+            if (sub.text.strip () != "") {
+                b.set_member_name ("subentry").add_string_value (sub.text.strip ());
+            }
+            b.set_member_name ("all").add_boolean_value (all.active).end_object ();
+            view.run.begin ("references.markEntry", Json.to_string (b.get_root (), false));
+        });
+        dialog.present (parent);
+        entry.grab_focus ();
+    }
+
+    public void index (DocumentView view, Gtk.Widget parent) {
+        var columns = new Gtk.SpinButton.with_range (1, 4, 1) { value = 2 };
+        columns.update_property (Gtk.AccessibleProperty.LABEL, _("Columns"), -1);
+        var kind = new Gtk.DropDown.from_strings ({ _("Indented"), _("Run-in") });
+        kind.update_property (Gtk.AccessibleProperty.LABEL, _("Layout"), -1);
+        var grid = new Gtk.Grid () { row_spacing = 6, column_spacing = 12, halign = Gtk.Align.CENTER };
+        grid.attach (new Gtk.Label (_("Layout")) { halign = Gtk.Align.START }, 0, 0);
+        grid.attach (kind, 1, 0);
+        grid.attach (new Gtk.Label (_("Columns")) { halign = Gtk.Align.START }, 0, 1);
+        grid.attach (columns, 1, 1);
+        var dialog = build (_("Insert Index"), _("Lists the entries you marked."), _("Insert"), grid);
+        dialog.response.connect ((response) => {
+            if (response == "ok") {
+                view.run.begin ("references.index", "{\"type\":\"%s\",\"columns\":%d}".printf (
+                    kind.selected == 0 ? "indented" : "runIn", (int) columns.value));
+            }
+        });
+        dialog.present (parent);
+    }
+
+    /** Cross-reference to a heading, bookmark, figure, table or equation. */
+    public void cross_reference (DocumentView view, Gtk.Widget parent) {
+        string[] types = { "heading", "bookmark", "figure", "table", "equation" };
+        var to = new Gtk.DropDown.from_strings ({ _("Heading"), _("Bookmark"), _("Figure"), _("Table"), _("Equation") });
+        to.update_property (Gtk.AccessibleProperty.LABEL, _("Reference Type"), -1);
+        var target = new Gtk.Entry () { placeholder_text = _("Heading text, name or number"), activates_default = true };
+        target.update_property (Gtk.AccessibleProperty.LABEL, _("Target"), -1);
+        string[] shows = { "text", "page", "number", "aboveBelow" };
+        var show = new Gtk.DropDown.from_strings ({ _("Text"), _("Page Number"), _("Number"), _("Above/Below") });
+        show.update_property (Gtk.AccessibleProperty.LABEL, _("Insert Reference To"), -1);
+        var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 6);
+        box.append (to);
+        box.append (target);
+        box.append (show);
+        var dialog = build (_("Cross-reference"), null, _("Insert"), box);
+        dialog.response.connect ((response) => {
+            if (response == "ok" && target.text.strip () != "") {
+                view.run.begin ("insert.crossReference", "{\"to\":\"%s\",\"target\":%s,\"show\":\"%s\"}".printf (
+                    types[to.selected],
+                    Json.to_string (new Json.Node.alloc ().init_string (target.text.strip ()), false),
+                    shows[show.selected]));
+            }
+        });
+        dialog.present (parent);
+        target.grab_focus ();
+    }
 }
