@@ -6,10 +6,11 @@
 // The small dialogs behind the Insert menu: link, table, bookmark, header/footer text, picture and
 // symbol pickers. Each one gathers parameters and hands an engine command to the document view.
 namespace Quill.InsertDialogs {
-    private Quill.AlertDialog build (string heading, string? body, string confirm_label, Gtk.Widget extra) {
+    private Quill.AlertDialog build (string heading, string? body, string confirm_label, Gtk.Widget extra,
+                                     string icon = "document-edit") {
         var dialog = new Quill.AlertDialog (heading, body) {
             extra_child = extra,
-            icon_name = "document-edit"
+            icon_name = icon
         };
         dialog.add_response ("cancel", _("Cancel"));
         dialog.add_response ("ok", confirm_label);
@@ -50,7 +51,7 @@ namespace Quill.InsertDialogs {
         box.append (url);
         box.append (text);
 
-        var dialog = build (_("Insert Link"), null, _("Insert"), box);
+        var dialog = build (_("Insert Link"), null, _("Insert"), box, "insert-link");
         dialog.response.connect ((response) => {
             if (response == "ok" && url.text.strip () != "") {
                 view.run.begin ("insert.link", json_object ({ "url", "text" }, { url.text.strip (), text.text }));
@@ -73,7 +74,7 @@ namespace Quill.InsertDialogs {
         grid.attach (new Gtk.Label (_("Columns")) { halign = Gtk.Align.START }, 0, 1);
         grid.attach (columns, 1, 1);
 
-        var dialog = build (_("Insert Table"), null, _("Insert"), grid);
+        var dialog = build (_("Insert Table"), null, _("Insert"), grid, "quill-insert-table");
         dialog.response.connect ((response) => {
             if (response == "ok") {
                 view.run.begin ("insert.table", "{\"rows\":%d,\"cols\":%d}".printf ((int) rows.value, (int) columns.value));
@@ -89,7 +90,7 @@ namespace Quill.InsertDialogs {
             activates_default = true
         };
         name.update_property (Gtk.AccessibleProperty.LABEL, _("Bookmark Name"), -1);
-        var dialog = build (_("Insert Bookmark"), _("Link to a bookmark to jump here."), _("Insert"), name);
+        var dialog = build (_("Insert Bookmark"), _("Link to a bookmark to jump here."), _("Insert"), name, "bookmark-new");
         dialog.response.connect ((response) => {
             if (response == "ok" && name.text.strip () != "") {
                 view.run.begin ("insert.bookmark", json_object ({ "name" }, { name.text.strip () }));
@@ -108,7 +109,7 @@ namespace Quill.InsertDialogs {
         text.update_property (Gtk.AccessibleProperty.LABEL, header ? _("Header Text") : _("Footer Text"), -1);
         var dialog = build (header ? _("Header") : _("Footer"),
             header ? _("Shown at the top of every page.") : _("Shown at the bottom of every page."),
-            _("Apply"), text);
+            _("Apply"), text, "document-page-setup");
         dialog.response.connect ((response) => {
             if (response == "ok") {
                 view.run.begin (header ? "insert.header" : "insert.footer", json_object ({ "text" }, { text.text }));
@@ -184,7 +185,8 @@ namespace Quill.InsertDialogs {
             activates_default = true
         };
         text.update_property (Gtk.AccessibleProperty.LABEL, endnote ? _("Endnote Text") : _("Footnote Text"), -1);
-        var dialog = build (endnote ? _("Insert Endnote") : _("Insert Footnote"), null, _("Insert"), text);
+        var dialog = build (endnote ? _("Insert Endnote") : _("Insert Footnote"), null, _("Insert"), text,
+                           "quill-insert-footnote");
         dialog.response.connect ((response) => {
             if (response == "ok") {
                 view.run.begin (endnote ? "references.endnote" : "references.footnote",
@@ -210,7 +212,7 @@ namespace Quill.InsertDialogs {
         grid.attach (levels, 1, 1);
         grid.attach (numbers, 0, 2, 2);
 
-        var dialog = build (_("Table of Contents"), _("Built from the document’s headings."), _("Insert"), grid);
+        var dialog = build (_("Table of Contents"), _("Built from the document’s headings."), _("Insert"), grid, "quill-insert-toc");
         dialog.response.connect ((response) => {
             if (response == "ok") {
                 var b = new Json.Builder ();
@@ -235,7 +237,7 @@ namespace Quill.InsertDialogs {
         var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 6);
         box.append (label);
         box.append (text);
-        var dialog = build (_("Insert Caption"), null, _("Insert"), box);
+        var dialog = build (_("Insert Caption"), null, _("Insert"), box, "image-x-generic");
         dialog.response.connect ((response) => {
             if (response == "ok") {
                 view.run.begin ("references.caption",
@@ -264,7 +266,7 @@ namespace Quill.InsertDialogs {
         box.append (format);
         box.append (text);
         box.append (display);
-        var dialog = build (_("Insert Equation"), null, _("Insert"), box);
+        var dialog = build (_("Insert Equation"), null, _("Insert"), box, "accessories-calculator");
         dialog.response.connect ((response) => {
             if (response != "ok") {
                 return;
@@ -301,7 +303,7 @@ namespace Quill.InsertDialogs {
         grid.attach (width, 1, 1);
         grid.attach (new Gtk.Label (_("Height")) { halign = Gtk.Align.START }, 0, 2);
         grid.attach (height, 1, 2);
-        var dialog = build (_("Insert Text Box"), null, _("Insert"), grid);
+        var dialog = build (_("Insert Text Box"), null, _("Insert"), grid, "accessories-text-editor");
         dialog.response.connect ((response) => {
             if (response == "ok") {
                 var b = new Json.Builder ();
@@ -347,7 +349,7 @@ namespace Quill.InsertDialogs {
         grid.attach (fill, 1, 3);
         grid.attach (new Gtk.Label (_("Outline")) { halign = Gtk.Align.START }, 0, 4);
         grid.attach (stroke, 1, 4);
-        var dialog = build (_("Insert Shape"), null, _("Insert"), grid);
+        var dialog = build (_("Insert Shape"), null, _("Insert"), grid, "draw-rectangle");
         dialog.response.connect ((response) => {
             if (response == "ok") {
                 var b = new Json.Builder ();
@@ -384,7 +386,7 @@ namespace Quill.InsertDialogs {
         box.append (title);
         box.append (scroll);
         box.append (hint);
-        var dialog = build (_("Insert Chart"), null, _("Insert"), box);
+        var dialog = build (_("Insert Chart"), null, _("Insert"), box, "application-vnd.oasis.opendocument.chart");
         dialog.response.connect ((response) => {
             if (response != "ok") {
                 return;
@@ -483,7 +485,7 @@ namespace Quill.InsertDialogs {
         box.append (grid);
         box.append (style);
 
-        var dialog = build (_("Insert Citation"), null, _("Insert"), box);
+        var dialog = build (_("Insert Citation"), null, _("Insert"), box, "quill-insert-citation");
         dialog.response.connect ((response) => {
             if (response != "ok") {
                 return;
@@ -531,7 +533,7 @@ namespace Quill.InsertDialogs {
         var sub = labelled_entry (grid, 1, _("Subentry"));
         var all = new Gtk.CheckButton.with_label (_("Mark every occurrence"));
         grid.attach (all, 0, 2, 2);
-        var dialog = build (_("Mark Index Entry"), null, _("Mark"), grid);
+        var dialog = build (_("Mark Index Entry"), null, _("Mark"), grid, "tag-new");
         dialog.response.connect ((response) => {
             if (response != "ok") {
                 return;
@@ -561,7 +563,7 @@ namespace Quill.InsertDialogs {
         grid.attach (kind, 1, 0);
         grid.attach (new Gtk.Label (_("Columns")) { halign = Gtk.Align.START }, 0, 1);
         grid.attach (columns, 1, 1);
-        var dialog = build (_("Insert Index"), _("Lists the entries you marked."), _("Insert"), grid);
+        var dialog = build (_("Insert Index"), _("Lists the entries you marked."), _("Insert"), grid, "tag");
         dialog.response.connect ((response) => {
             if (response == "ok") {
                 view.run.begin ("references.index", "{\"type\":\"%s\",\"columns\":%d}".printf (
@@ -585,7 +587,7 @@ namespace Quill.InsertDialogs {
         box.append (to);
         box.append (target);
         box.append (show);
-        var dialog = build (_("Cross-reference"), null, _("Insert"), box);
+        var dialog = build (_("Cross-reference"), null, _("Insert"), box, "go-jump");
         dialog.response.connect ((response) => {
             if (response == "ok" && target.text.strip () != "") {
                 view.run.begin ("insert.crossReference", "{\"to\":\"%s\",\"target\":%s,\"show\":\"%s\"}".printf (

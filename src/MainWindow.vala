@@ -541,7 +541,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
     private void show_new_comment () {
         var text = new Gtk.Entry () { placeholder_text = _("Comment"), activates_default = true };
         text.update_property (Gtk.AccessibleProperty.LABEL, _("Comment"), -1);
-        var dialog = new Quill.AlertDialog (_("New Comment"), null) { extra_child = text };
+        var dialog = new Quill.AlertDialog (_("New Comment"), null) { extra_child = text, icon_name = "internet-chat" };
         dialog.add_response ("cancel", _("Cancel"));
         dialog.add_response ("add", _("Add"));
         dialog.set_response_appearance ("add", Quill.Appearance.SUGGESTED);
@@ -932,7 +932,8 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         var dialog = new Quill.AlertDialog (_("Go to Page"),
             ngettext ("This document has %d page.", "This document has %d pages.", document_view.page_count)
                 .printf (document_view.page_count)) {
-            extra_child = spin
+            extra_child = spin,
+            icon_name = "go-jump"
         };
         dialog.add_response ("cancel", _("Cancel"));
         dialog.add_response ("go", _("Go"));
