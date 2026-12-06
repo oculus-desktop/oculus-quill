@@ -422,6 +422,12 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         var inspect_action = new SimpleAction ("inspect-document", null);
         inspect_action.activate.connect (() => ReviewDialogs.inspect.begin (document_view, this));
         add_action (inspect_action);
+        var mail_merge = new SimpleAction ("mail-merge", null);
+        mail_merge.activate.connect (() => {
+            navigation_pane.show_merge ();
+            split_view.show_sidebar = true;
+        });
+        add_action (mail_merge);
         var footnote = new SimpleAction ("insert-footnote", null);
         footnote.activate.connect (() => InsertDialogs.note (document_view, this, false));
         add_action (footnote);
@@ -588,6 +594,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         view_section.append (_("Show Paragraph Marks"), "win.paragraph-marks");
         view_section.append (_("Page Setup…"), "win.page-setup");
         view_section.append (_("Design…"), "win.design");
+        view_section.append (_("Mail Merge"), "win.mail-merge");
         view_section.append (_("Word Count"), "win.word-count");
         menu.append_section (null, view_section);
 

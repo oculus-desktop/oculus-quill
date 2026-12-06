@@ -802,3 +802,31 @@ fn protect_compare_inspect_and_accessibility_check() {
     s.ok("review.compare", json!({ "path": revised.to_str().unwrap(), "author": "Reviewer" }));
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn mail_merge_recipients_fields_preview_and_finish() {
+    let s = Session::sample();
+    s.ok("select.all", json!({}));
+    s.type_text("Dear ");
+    s.ok("mailings.start", json!({}));
+    let r = s.ok("mailings.recipients", json!({ "csv": "Name,City\nAda,London\nBob,Paris\n" }));
+    eprintln!("RECIP {}", r.to_string().chars().take(300).collect::<String>());
+    s.ok("mailings.insertField", json!({ "field": "Name" }));
+    s.type_text(" of ");
+    s.ok("mailings.insertField", json!({ "field": "City" }));
+    s.ok("mailings.highlightFields", json!({}));
+    let p = s.ok("mailings.preview", json!({}));
+    eprintln!("PREVIEW {}", p.to_string().chars().take(300).collect::<String>());
+    assert_eq!(p["record"], 1);
+    let next = s.ok("mailings.next", json!({}));
+    assert_eq!(next["record"], 2, "{next}");
+    let errs = s.ok("mailings.checkErrors", json!({}));
+    eprintln!("ERRS {errs}");
+    let dir = std::env::temp_dir().join(format!("quill-merge-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = dir.join("merged.docx");
+    let fin = s.ok("mailings.finish", json!({ "path": out.to_str().unwrap(), "records": "all" }));
+    eprintln!("FINISH {fin}");
+    assert!(out.metadata().map_or(false, |m| m.len() > 0), "merged document written");
+    let _ = std::fs::remove_dir_all(dir);
+}

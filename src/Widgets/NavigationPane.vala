@@ -48,6 +48,7 @@ public class Quill.NavigationPane : Gtk.Box {
         modes = new Gtk.Stack ();
         modes.add_titled (stack, "headings", _("Headings"));
         modes.add_titled (comment_stack, "comments", _("Comments"));
+        modes.add_titled (build_merge_page (), "merge", _("Merge"));
         modes.notify["visible-child-name"].connect (refresh_now);
         var switcher = new Gtk.StackSwitcher () { stack = modes, halign = Gtk.Align.CENTER, margin_top = 6, margin_bottom = 6 };
         append (switcher);
@@ -208,5 +209,135 @@ public class Quill.NavigationPane : Gtk.Box {
             comment_list.append (entry);
         }
         comment_stack.visible_child_name = items.get_length () > 0 ? "list" : "empty";
+    }
+
+    // ---- Mail merge -----------------------------------------------------------------------------
+
+    private Gtk.Box merge_fields;
+    private Gtk.Label merge_status;
+    private Gtk.ToggleButton merge_preview;
+    private bool merge_busy = false;
+
+    /** Brings the sidebar's Merge tab to the front. */
+    public void show_merge () {
+        modes.visible_child_name = "merge";
+    }
+
+    private Gtk.Widget build_merge_page () {
+        merge_status = new Gtk.Label (_("Choose a list of recipients to begin.")) {
+            wrap = true, xalign = 0, margin_bottom = 6
+        };
+        merge_status.add_css_class ("dim-label");
+        var choose = new Gtk.Button.with_label (_("Choose Recipients…"));
+        choose.clicked.connect (() => choose_recipients.begin ());
+
+        merge_fields = new Gtk.Box (Gtk.Orientation.VERTICAL, 2);
+        var fields_label = new Gtk.Label (_("Insert Field")) { xalign = 0, margin_top = 12 };
+        fields_label.add_css_class ("heading");
+
+        merge_preview = new Gtk.ToggleButton.with_label (_("Preview Results"));
+        merge_preview.toggled.connect (() => {
+            view.run.begin ("mailings.preview",
+                merge_preview.active ? "{\"value\":true}" : "{\"value\":false}", false);
+        });
+        var previous = new Gtk.Button.from_icon_name ("go-previous-symbolic") { tooltip_text = _("Previous Record") };
+        var next = new Gtk.Button.from_icon_name ("go-next-symbolic") { tooltip_text = _("Next Record") };
+        previous.clicked.connect (() => view.run.begin ("mailings.previous", null, false));
+        next.clicked.connect (() => view.run.begin ("mailings.next", null, false));
+        var step = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0) { halign = Gtk.Align.CENTER, margin_top = 6 };
+        step.add_css_class ("linked");
+        step.append (previous);
+        step.append (next);
+
+        var finish = new Gtk.Button.with_label (_("Finish and Merge…"));
+        finish.add_css_class ("suggested-action");
+        finish.margin_top = 12;
+        finish.clicked.connect (() => finish_merge.begin ());
+
+        var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 6) {
+            margin_top = 12, margin_bottom = 12, margin_start = 12, margin_end = 12
+        };
+        box.append (merge_status);
+        box.append (choose);
+        box.append (fields_label);
+        box.append (merge_fields);
+        box.append (merge_preview);
+        box.append (step);
+        box.append (finish);
+        return new Gtk.ScrolledWindow () { child = box, hscrollbar_policy = Gtk.PolicyType.NEVER };
+    }
+
+    private async void choose_recipients () {
+        var window = get_root () as Gtk.Window;
+        var filter = new Gtk.FileFilter () { name = _("Recipient lists") };
+        foreach (var pattern in new string[] { "*.csv", "*.tsv", "*.txt", "*.xlsx", "*.xls", "*.ods" }) {
+            filter.add_pattern (pattern);
+        }
+        var filters = new ListStore (typeof (Gtk.FileFilter));
+        filters.append (filter);
+        var chooser = new Gtk.FileDialog () { title = _("Choose Recipients"), filters = filters, default_filter = filter };
+        try {
+            var file = yield chooser.open (window, null);
+            var b = new Json.Builder ();
+            b.begin_object ().set_member_name ("path").add_string_value (file.get_path ()).end_object ();
+            var result = yield view.run ("mailings.start", null, false);
+            result = yield view.run ("mailings.recipients", Json.to_string (b.get_root (), false), false);
+            if (!result.ok) {
+                merge_status.label = result.error ?? _("Couldn’t read that list.");
+                return;
+            }
+            var parser = new Json.Parser ();
+            parser.load_from_data (result.result);
+            var info = parser.get_root ().get_object ();
+            Gtk.Widget? old;
+            while ((old = merge_fields.get_first_child ()) != null) {
+                merge_fields.remove (old);
+            }
+            if (info.has_member ("fields")) {
+                foreach (var node in info.get_array_member ("fields").get_elements ()) {
+                    var field = node.get_string ();
+                    var button = new Gtk.Button.with_label (field) { halign = Gtk.Align.FILL };
+                    button.add_css_class ("flat");
+                    button.clicked.connect (() => {
+                        var fb = new Json.Builder ();
+                        fb.begin_object ().set_member_name ("field").add_string_value (field).end_object ();
+                        view.run.begin ("mailings.insertField", Json.to_string (fb.get_root (), false));
+                        view.grab_focus_canvas ();
+                    });
+                    merge_fields.append (button);
+                }
+            }
+            var records = info.get_int_member_with_default ("records", 0);
+            merge_status.label = ngettext ("%lld recipient loaded.", "%lld recipients loaded.", (ulong) records)
+                .printf (records);
+        } catch (Error e) {
+            if (!(e is Gtk.DialogError.DISMISSED)) {
+                merge_status.label = e.message;
+            }
+        }
+    }
+
+    private async void finish_merge () {
+        if (merge_busy) {
+            return;
+        }
+        var window = get_root () as Gtk.Window;
+        var chooser = new Gtk.FileDialog () { title = _("Save Merged Document"), initial_name = "merged.docx" };
+        try {
+            var file = yield chooser.save (window, null);
+            merge_busy = true;
+            var b = new Json.Builder ();
+            b.begin_object ()
+                .set_member_name ("path").add_string_value (file.get_path ())
+                .set_member_name ("records").add_string_value ("all")
+                .end_object ();
+            var result = yield view.run ("mailings.finish", Json.to_string (b.get_root (), false), false);
+            merge_status.label = result.ok ? _("Merged document saved.") : (result.error ?? _("The merge failed."));
+        } catch (Error e) {
+            if (!(e is Gtk.DialogError.DISMISSED)) {
+                merge_status.label = e.message;
+            }
+        }
+        merge_busy = false;
     }
 }
