@@ -606,3 +606,18 @@ fn review_spelling_dictionary_track_changes_and_comments() {
     assert!(s.ok("review.comments", json!({})).as_array().unwrap().is_empty());
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn recovery_copy_save_leaves_the_document_dirty_and_unnamed() {
+    let s = Session::sample();
+    s.type_text("unsaved work");
+    let before = s.state();
+    assert_eq!(before["dirty"], true);
+    let path = std::env::temp_dir().join(format!("quill-recovery-{}.docx", std::process::id()));
+    s.ok("file.saveAs", json!({ "path": path.to_str().unwrap(), "copy": true }));
+    assert!(path.metadata().map_or(false, |m| m.len() > 0), "copy written");
+    let after = s.state();
+    assert_eq!(after["dirty"], true, "a recovery copy does not count as saving");
+    assert_eq!(after["path"], before["path"]);
+    let _ = std::fs::remove_file(path);
+}

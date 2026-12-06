@@ -89,6 +89,7 @@ public class Quill.Application : Gtk.Application {
         set_accels_for_action ("win.insert-page-break", { "<Control>Return" });
         set_accels_for_action ("win.replace", { "<Control>h" });
         set_accels_for_action ("win.goto-page", { "<Control><Alt>g" });
+        set_accels_for_action ("win.print", { "<Control>p" });
         set_accels_for_action ("win.navigation", { "F9" });
         set_accels_for_action ("win.track-changes", { "<Control><Shift>e" });
         set_accels_for_action ("win.new-comment", { "<Control><Alt>m" });
@@ -117,6 +118,8 @@ public class Quill.Application : Gtk.Application {
         set_accels_for_action ("win.zoom-reset", { "<Control>0", "<Control>KP_0" });
     }
 
+    private bool recovery_offered = false;
+
     protected override void activate () {
         var win = active_window as MainWindow;
         if (win == null) {
@@ -129,6 +132,10 @@ public class Quill.Application : Gtk.Application {
         }
         new_document_requested = false;
         win.present ();
+        if (!recovery_offered) {
+            recovery_offered = true;
+            win.offer_recovery ();
+        }
     }
 
     protected override void open (File[] files, string hint) {

@@ -24,6 +24,12 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
     private SimpleAction save_as_action;
     private SimpleAction export_action;
     private bool close_confirmed = false;
+    private string recovery_id = Recovery.new_id ();
+    private uint autosave_source = 0;
+    private uint64 autosaved_revision = 0;
+    private Recovery.Entry? pending_recovery = null;
+    private string? recovered_name = null;
+    private string? lossy_confirmed_path = null;
     private bool busy_saving = false;
 
     /** Extensions the engine can write. Anything else (a legacy .doc, say) is saved under a new name. */
@@ -40,6 +46,10 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         session = new Engine.Session ();
         document_view = new DocumentView (session);
         document_view.run.begin ("quill.setUserDictionary", user_dictionary_params (), false);
+        autosave_source = Timeout.add_seconds (30, () => {
+            autosave.begin ();
+            return Source.CONTINUE;
+        });
 
         default_width = Application.settings.get_int ("window-width");
         default_height = Application.settings.get_int ("window-height");
@@ -177,6 +187,11 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
                 confirm_close.begin ();
                 return true;
             }
+            if (autosave_source != 0) {
+                Source.remove (autosave_source);
+                autosave_source = 0;
+            }
+            Recovery.discard (recovery_id);
             Application.settings.set_boolean ("window-maximized", maximized);
             if (!maximized) {
                 Application.settings.set_int ("window-width", default_width);
@@ -211,6 +226,9 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         save_as_action.activate.connect (() => save_as.begin ());
         add_action (save_as_action);
 
+        var print_action = new SimpleAction ("print", null);
+        print_action.activate.connect (() => print_document.begin ());
+        add_action (print_action);
         export_action = new SimpleAction ("export-pdf", null);
         export_action.activate.connect (() => export_pdf.begin ());
         add_action (export_action);
@@ -479,6 +497,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         var file_section = new Menu ();
         file_section.append (_("Save As…"), "win.save-as");
         file_section.append (_("Export to PDF…"), "win.export-pdf");
+        file_section.append (_("Print…"), "win.print");
         recent_section = new Menu ();
         file_section.append_submenu (_("Open Recent"), recent_section);
         menu.append_section (null, file_section);
@@ -677,8 +696,14 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             }
 
             apply_open_zoom ();
-            document_name = name;
-            remember (path);
+            if (pending_recovery != null) {
+                document_name = pending_recovery.name;
+                recovered_name = pending_recovery.name;
+                pending_recovery = null;
+            } else {
+                document_name = name;
+                remember (path);
+            }
             update_title ();
             stack.visible_child_name = "document";
         });
@@ -886,7 +911,104 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
 
     public bool has_unsaved_changes () {
         var state = document_view.edit_state;
-        return state != null && state.dirty;
+        return recovered_name != null || (state != null && state.dirty);
+    }
+
+    /** Keeps a recovery copy of unsaved changes, so a crash does not lose them. */
+    private async void autosave () {
+        var state = document_view.edit_state;
+        if (state == null || !state.dirty || busy_saving || opening || state.revision == autosaved_revision) {
+            return;
+        }
+        var revision = state.revision;
+        var b = new Json.Builder ();
+        b.begin_object ()
+            .set_member_name ("path").add_string_value (Recovery.document_path (recovery_id))
+            .set_member_name ("copy").add_boolean_value (true)
+            .end_object ();
+        var result = yield document_view.run ("file.saveAs", Json.to_string (b.get_root (), false), false);
+        if (result.ok) {
+            autosaved_revision = revision;
+            Recovery.write_info (recovery_id, display_name ());
+        } else {
+            debug ("Autosave failed: %s", result.error ?? "unknown error");
+        }
+    }
+
+    /** Opens a document left behind by a session that did not finish; Save asks where to keep it. */
+    public void recover (Recovery.Entry entry) {
+        pending_recovery = entry;
+        recovery_id = entry.id;
+        start_open (File.new_for_path (Recovery.document_path (entry.id)));
+    }
+
+    /** Offers back documents from a session that did not finish. */
+    public void offer_recovery () {
+        var entries = Recovery.pending ();
+        if (entries.length == 0) {
+            return;
+        }
+        var names = new StringBuilder ();
+        foreach (var entry in entries) {
+            names.append ("• ").append (entry.name).append ("\n");
+        }
+        var dialog = new Adw.AlertDialog (_("Recover Unsaved Documents?"),
+            _("Quill closed before these documents were saved:\n\n%s").printf (names.str.strip ()));
+        dialog.add_response ("discard", _("Discard"));
+        dialog.add_response ("later", _("Ask Later"));
+        dialog.add_response ("recover", _("Recover"));
+        dialog.set_response_appearance ("discard", Adw.ResponseAppearance.DESTRUCTIVE);
+        dialog.set_response_appearance ("recover", Adw.ResponseAppearance.SUGGESTED);
+        dialog.default_response = "recover";
+        dialog.close_response = "later";
+        dialog.response.connect ((response) => {
+            if (response == "discard") {
+                foreach (var entry in entries) {
+                    Recovery.discard (entry.id);
+                }
+            } else if (response == "recover") {
+                var first = true;
+                foreach (var entry in entries) {
+                    if (first && document_view.page_count == 0) {
+                        recover (entry);
+                    } else {
+                        var window = new MainWindow (application as Application);
+                        window.recover (entry);
+                        window.present ();
+                    }
+                    first = false;
+                }
+            }
+        });
+        dialog.present (this);
+    }
+
+    /** Saving as text, Markdown or HTML drops formatting; make sure that is what was meant. */
+    private async bool confirm_lossy (string path) {
+        var dot = path.last_index_of_char ('.');
+        var extension = dot >= 0 ? path.substring (dot + 1).down () : "";
+        string? format = null;
+        switch (extension) {
+            case "txt": format = _("plain text"); break;
+            case "md": format = "Markdown"; break;
+            case "html": format = "HTML"; break;
+            default: return true;
+        }
+        if (lossy_confirmed_path == path) {
+            return true;
+        }
+        var dialog = new Adw.AlertDialog (_("Save as %s?").printf (format),
+            _("Fonts, colours, tables, pictures and page layout may be lost. Save a copy as DOCX or ODT to keep everything."));
+        dialog.add_response ("cancel", _("Cancel"));
+        dialog.add_response ("save", _("Save Anyway"));
+        dialog.default_response = "cancel";
+        dialog.close_response = "cancel";
+        var response = yield dialog.choose (this, null);
+        if (response != "save") {
+            return false;
+        }
+        lossy_confirmed_path = path;
+        return true;
     }
 
     /** Asks what to do with unsaved changes. `discard` names the button that drops them. */
@@ -955,8 +1077,11 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         if (state == null || busy_saving) {
             return false;
         }
-        if (state.path == null || !is_writable_path (state.path)) {
+        if (recovered_name != null || state.path == null || !is_writable_path (state.path)) {
             return yield save_as ();
+        }
+        if (!(yield confirm_lossy (state.path))) {
+            return false;
         }
         busy_saving = true;
         var result = yield document_view.save_in_place ();
@@ -965,6 +1090,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             show_save_error (document_name, result.error);
             return false;
         }
+        Recovery.discard (recovery_id);
         return true;
     }
 
@@ -974,7 +1100,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             return false;
         }
         var path = yield choose_file (_("Save As"), suggested_name (default_format ()), true);
-        if (path == null) {
+        if (path == null || !(yield confirm_lossy (path))) {
             return false;
         }
         return yield save_as_path (path);
@@ -999,9 +1125,24 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             return false;
         }
         document_name = Path.get_basename (path);
+        recovered_name = null;
+        autosaved_revision = 0;
+        Recovery.discard (recovery_id);
         remember (path);
         update_title ();
         return true;
+    }
+
+    private async void print_document () {
+        if (document_view.edit_state == null) {
+            return;
+        }
+        try {
+            yield Printing.print (document_view, this, display_name ());
+        } catch (Error e) {
+            toast_overlay.add_toast (new Adw.Toast (_("Couldn’t print “%s”").printf (display_name ())));
+            message ("Print failed: %s", e.message);
+        }
     }
 
     public async bool export_pdf () {
