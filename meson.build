@@ -1,0 +1,56 @@
+project(
+    'com.oculusdesktop.quill',
+    'vala', 'c',
+    version: '0.1.0',
+    meson_version: '>=0.58.0'
+)
+
+gnome = import('gnome')
+i18n = import('i18n')
+
+add_project_arguments('-DGETTEXT_PACKAGE="@0@"'.format (meson.project_name()), language:'c')
+
+config_data = configuration_data()
+config_data.set_quoted('LOCALEDIR', join_paths(get_option('prefix'), get_option('localedir')))
+config_data.set_quoted('GETTEXT_PACKAGE', meson.project_name())
+config_file = configure_file(
+    input: 'src/Config.vala.in',
+    output: '@BASENAME@',
+    configuration: config_data
+)
+
+# Rust engine (C ABI shim over the WordCraft engine crates), built with cargo.
+subdir('engine')
+
+add_project_arguments(['--vapidir', join_paths(meson.project_source_root(), 'vapi')], language: 'vala')
+
+executable(
+    meson.project_name(),
+    'src/Application.vala',
+    'src/MainWindow.vala',
+    'src/Engine/Session.vala',
+    'src/Widgets/DocumentView.vala',
+    config_file,
+    dependencies: [
+        dependency('glib-2.0'),
+        dependency('gobject-2.0'),
+        dependency('granite-9'),
+        dependency('gtk4', version: '>= 4.10'),
+        dependency('libadwaita-1', version: '>=1.4.0'),
+        engine_dep,
+        meson.get_compiler('c').find_library('m'),
+        meson.get_compiler('vala').find_library('quill-engine', dirs: join_paths(meson.project_source_root(), 'vapi'))
+    ],
+    install : true
+)
+
+subdir('data')
+subdir('po')
+
+gnome.post_install(glib_compile_schemas: true)
+
+# Upstream (WordCraft) licence texts and notices must travel with the binary.
+install_subdir(
+    'third-party/wordcraft',
+    install_dir: join_paths(get_option('datadir'), 'licenses', meson.project_name())
+)

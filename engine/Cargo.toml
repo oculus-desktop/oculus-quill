@@ -1,0 +1,33 @@
+[package]
+name = "quill-engine"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+description = "C-ABI bridge between the Quill GTK4 UI and the WordCraft document engine"
+
+[lib]
+name = "quill_engine"
+crate-type = ["cdylib", "rlib"]
+
+# WordCraft (storytold/wordcraft) is MIT OR Apache-2.0. Pinned to an exact commit: it moves fast.
+# Bump deliberately, rebuild, and re-run `cargo test`. Notices live in THIRD-PARTY.md.
+[dependencies]
+wordcraft-engine = { git = "https://github.com/storytold/wordcraft", rev = "ce23acdbe623dfe7778df641a8e5c53a15d128c6" }
+
+[profile.release]
+lto = "thin"
+opt-level = 3
+# Unwind (not abort): every FFI entry point wraps the engine in catch_unwind so a malformed
+# document reports an error instead of killing the app.
+panic = "unwind"
+
+# Cargo does not carry a dependency's [patch] over to dependents, so WordCraft's patches for the
+# crates we build must be repeated here, at the same craft-libs rev its workspace pins
+# (see [patch.crates-io] in storytold/wordcraft Cargo.toml at the pinned rev). Without them
+# craft-pdf fails to compile against crates.io krilla. The egui/winit patches only affect its UI
+# crates, which Quill does not build. WordCraft also patches hayro*/linesweeper (PDF import and
+# geometry); cargo reports them unused with our feature set, so they are omitted: re-add them if a
+# build starts failing in those crates. Keep this rev in step with WordCraft when bumping.
+[patch.crates-io]
+krilla = { git = "https://github.com/storytold/craft-libs", rev = "0a15c60d5aee340c9430ced36af7c23fba9d1920" }

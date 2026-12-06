@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e4eaf4"/>
+    </linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a7bd0"/>
+      <stop offset="1" stop-color="#185abd"/>
+    </linearGradient>
+    <linearGradient id="quill" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6c9bd6"/>
+      <stop offset="1" stop-color="#2b579a"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-10%" width="140%" height="130%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="3"/>
+      <feOffset dy="3"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.35"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <!-- paper sheet -->
+  <g filter="url(#shadow)">
+    <path d="M28 10h50l26 26v78a6 6 0 0 1-6 6H28a6 6 0 0 1-6-6V16a6 6 0 0 1 6-6z" fill="url(#paper)"/>
+    <path d="M28.5 10.5h49.3l25.7 25.7v77.8a5.5 5.5 0 0 1-5.5 5.5H28.5a5.5 5.5 0 0 1-5.500-5.500V16a5.500 5.500 0 0 1 5.500-5.500z" fill="none" stroke="#fff" stroke-opacity=".6"/>
+    <path d="M78 10v20a6 6 0 0 0 6 6h20z" fill="#c3d2ea"/>
+  </g>
+  <!-- blue header band -->
+  <rect x="34" y="46" width="40" height="8" rx="3" fill="url(#blue)"/>
+  <!-- text lines -->
+  <g fill="#9fb2d3">
+    <rect x="34" y="62" width="60" height="4" rx="2"/>
+    <rect x="34" y="72" width="52" height="4" rx="2"/>
+    <rect x="34" y="82" width="34" height="4" rx="2"/>
+  </g>
+  <!-- quill: feather vane, shaft and nib -->
+  <g transform="translate(88 78) rotate(40) scale(.82)">
+    <path d="M0-52C20-40 26-14 14 10 8 18 3 22 0 24-3 22-9 18-13 12-22-6-16-36 0-52z" fill="url(#quill)"/>
+    <path d="M0-52C-4-30-4-6 0 24" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="2"/>
+    <path d="M4-30l11 6M5-14l11 6M4 0l9 5" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="1.500"/>
+    <path d="M-1 24h2l1 22-2 12-2-12z" fill="#185abd"/>
+  </g>
+</svg>

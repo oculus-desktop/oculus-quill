@@ -1,0 +1,27 @@
+app-id: com.oculusdesktop.quill
+runtime: com.oculusdesktop.Platform
+runtime-version: '27.0'
+sdk: com.oculusdesktop.Sdk
+command: com.oculusdesktop.quill
+
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # No broad filesystem access: documents are opened and saved through the file chooser portal.
+
+build-options:
+  env:
+    CARGO_HOME: /run/build/quill/cargo
+    CARGO_NET_OFFLINE: 'true'
+
+modules:
+  - name: quill
+    buildsystem: meson
+    sources:
+      - type: dir
+        path: .
+      # TODO(milestone 2): generate with flatpak-cargo-generator from engine/Cargo.lock
+      # once the WordCraft crates are added, then uncomment:
+      # - cargo-sources.json
