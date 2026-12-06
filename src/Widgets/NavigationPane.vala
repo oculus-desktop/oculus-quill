@@ -228,6 +228,10 @@ public class Quill.NavigationPane : Gtk.Box {
     private Gtk.ToggleButton merge_preview;
     private bool merge_busy = false;
 
+    public void show_comments () {
+        modes.visible_child_name = "comments";
+    }
+
     /** Brings the sidebar's Merge tab to the front. */
     public void show_merge () {
         modes.visible_child_name = "merge";

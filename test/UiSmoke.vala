@@ -267,19 +267,23 @@ void test_editing () {
     // --- clipboard ------------------------------------------------------------------------------
     view.press_key (Gdk.Key.a, Gdk.ModifierType.CONTROL_MASK);
     assert (wait_until (() => view.edit_state.has_selection));
-    view.copy ();
+    // The clipboard is shared with the live desktop, so another program may take it between our
+    // copy and our read; copy again a few times before calling that a failure.
     string? clip = null;
-    bool clip_done = false;
-    spin (200);
-    view.get_clipboard ().read_text_async.begin (null, (obj, res) => {
-        try {
-            clip = view.get_clipboard ().read_text_async.end (res);
-        } catch (Error e) {
-            warning ("clipboard: %s", e.message);
-        }
-        clip_done = true;
-    });
-    assert (wait_until (() => clip_done));
+    for (int attempt = 0; attempt < 5 && (clip == null || clip.length <= 100); attempt++) {
+        view.copy ();
+        spin (200);
+        bool clip_done = false;
+        view.get_clipboard ().read_text_async.begin (null, (obj, res) => {
+            try {
+                clip = view.get_clipboard ().read_text_async.end (res);
+            } catch (Error e) {
+                print ("clipboard read failed (attempt): %s\n", e.message);
+            }
+            clip_done = true;
+        });
+        assert (wait_until (() => clip_done));
+    }
     print ("copied %d characters\n", clip != null ? clip.length : -1);
     assert (clip != null && clip.length > 100);
 
@@ -440,7 +444,7 @@ void test_object_selection () {
 
 // Opens the sample document, runs one window action and saves a screenshot of the result.
 // Set QUILL_TOUR to a directory to capture; without it this only checks the actions run.
-void tour_shot (string action, string file, string? setup = null) {
+void tour_shot (string action, string file, string? setup = null, int width = 1100) {
     var app = shared_app ();
     foreach (var old in Gtk.Window.list_toplevels ()) {
         if (old is Gtk.Window && old.visible) {
@@ -448,7 +452,7 @@ void tour_shot (string action, string file, string? setup = null) {
         }
     }
     var win = new MainWindow (app);
-    win.default_width = 1100;
+    win.default_width = width;
     win.default_height = 780;
     app.add_window (win);
     win.present ();
@@ -461,9 +465,18 @@ void tour_shot (string action, string file, string? setup = null) {
         view.run.begin (parts[0], parts.length > 1 ? parts[1] : null);
         spin (400);
     }
-    var act = win.lookup_action (action);
-    assert (act != null);
-    if (act.state_type != null && act.state_type.equal (VariantType.BOOLEAN)) {
+    if (action == "@comments") {
+        view.run.begin ("review.newComment", "{\"text\":\"Check the kiln hours with Theo before we print.\"}");
+        spin (500);
+        win.show_comments_tab ();
+    } else if (action == "@lossy") {
+        win.confirm_lossy.begin ("/tmp/quill-tour.txt");
+    }
+    var act = action.has_prefix ("@") ? null : win.lookup_action (action);
+    assert (act != null || action.has_prefix ("@"));
+    if (act == null) {
+        // Handled above.
+    } else if (act.state_type != null && act.state_type.equal (VariantType.BOOLEAN)) {
         act.change_state (new Variant.boolean (true));
     } else if (act.state_type != null && act.state_type.equal (VariantType.STRING)) {
         act.change_state (new Variant.string ("read"));
@@ -509,6 +522,14 @@ void test_tour () {
     tour_shot ("new-comment", "t23-comment.png", "edit.selectAll");
     tour_shot ("insert-header", "t24-header.png");
     tour_shot ("about", "t25-about.png");
+    tour_shot ("@comments", "t26-comments.png", "edit.selectAll");
+    tour_shot ("@lossy", "t27-lossy.png");
+    // The format bar alone in a narrow window: it should wrap, not cut controls off.
+    var narrow = new Gtk.Window () { default_width = 520, default_height = 160, child = new FormatBar () };
+    narrow.present ();
+    spin (500);
+    screenshot (narrow, "t28-narrow.png", "QUILL_TOUR");
+    narrow.destroy ();
 }
 
 void test_new_document () {

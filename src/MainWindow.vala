@@ -24,6 +24,12 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
     private bool focused = false;
 
     // The formatting bar has no place in focus mode or when only reading.
+    internal void show_comments_tab () {
+        split_view.show_sidebar = true;
+        navigation_pane.show_comments ();
+        navigation_pane.refresh_now ();
+    }
+
     private void update_format_bar () {
         document_view.set_format_bar_visible (!focused && !reading);
     }
@@ -1149,7 +1155,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
     }
 
     /** Saving as text, Markdown or HTML drops formatting; make sure that is what was meant. */
-    private async bool confirm_lossy (string path) {
+    internal async bool confirm_lossy (string path) {
         var dot = path.last_index_of_char ('.');
         var extension = dot >= 0 ? path.substring (dot + 1).down () : "";
         string? format = null;
@@ -1163,7 +1169,9 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             return true;
         }
         var dialog = new Quill.AlertDialog (_("Save as %s?").printf (format),
-            _("Fonts, colours, tables, pictures and page layout may be lost. Save a copy as DOCX or ODT to keep everything."));
+            _("Fonts, colours, tables, pictures and page layout may be lost. Save a copy as DOCX or ODT to keep everything.")) {
+            icon_name = "dialog-warning"
+        };
         dialog.add_response ("cancel", _("Cancel"));
         dialog.add_response ("save", _("Save Anyway"));
         dialog.default_response = "cancel";
