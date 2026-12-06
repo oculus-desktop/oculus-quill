@@ -695,6 +695,28 @@ public class Quill.DocumentView : Gtk.Box {
         paste_clipboard.begin (false);
     }
 
+    private async uint8[]? read_flavour_bytes (string mime) {
+        try {
+            string used;
+            var stream = yield get_clipboard ().read_async ({ mime }, Priority.DEFAULT, null, out used);
+            var data = new ByteArray ();
+            while (true) {
+                var chunk = yield stream.read_bytes_async (65536, Priority.DEFAULT, null);
+                if (chunk.get_size () == 0) {
+                    break;
+                }
+                data.append (chunk.get_data ());
+                if (data.len > 64 * 1024 * 1024) {
+                    return null;
+                }
+            }
+            return data.data;
+        } catch (Error e) {
+            debug ("clipboard %s: %s", mime, e.message);
+            return null;
+        }
+    }
+
     private async string? read_flavour (string mime) {
         var clipboard = get_clipboard ();
         if (!clipboard.formats.contain_mime_type (mime)) {
@@ -734,6 +756,14 @@ public class Quill.DocumentView : Gtk.Box {
                 yield run ("edit.pasteText", json_text (text));
             }
             return;
+        }
+
+        if ((text == null || text == "") && get_clipboard ().formats.contain_mime_type ("image/png")) {
+            var png = yield read_flavour_bytes ("image/png");
+            if (png != null) {
+                yield insert_picture_bytes (png);
+                return;
+            }
         }
 
         var html = yield read_flavour ("text/html");
@@ -996,6 +1026,27 @@ public class Quill.DocumentView : Gtk.Box {
             announce (search_status.label, Gtk.AccessibleAnnouncementPriority.LOW);
         }
         yield run (forward ? "edit.findNext" : "edit.findPrevious", params);
+    }
+
+    public bool has_selection {
+        get { return edit_state != null && edit_state.has_selection; }
+    }
+
+    /** Inserts an image file at the caret. The bytes are sent, so it works with any location. */
+    public async void insert_picture_file (File file) {
+        try {
+            uint8[] bytes;
+            yield file.load_contents_async (null, out bytes, null);
+            yield insert_picture_bytes (bytes);
+        } catch (Error e) {
+            warning ("Could not read %s: %s", file.get_parse_name (), e.message);
+        }
+    }
+
+    public async void insert_picture_bytes (uint8[] bytes) {
+        var b = new Json.Builder ();
+        b.begin_object ().set_member_name ("data").add_string_value (Base64.encode (bytes)).end_object ();
+        yield run ("insert.picture", Json.to_string (b.get_root (), false));
     }
 
     /** Jumps to a page (1-based). */

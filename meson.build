@@ -34,6 +34,7 @@ app_sources = files(
     'src/Engine/Session.vala',
     'src/Widgets/DocumentView.vala',
     'src/Widgets/FormatBar.vala',
+    'src/Widgets/InsertDialogs.vala',
     'src/Widgets/PageWidget.vala',
     'src/Widgets/ViewMath.vala',
 )

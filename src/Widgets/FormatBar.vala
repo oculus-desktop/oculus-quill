@@ -34,6 +34,7 @@ public class Quill.FormatBar : Gtk.Box {
     private Gtk.ToggleButton[] align_buttons = {};
     private const string[] ALIGNMENTS = { "left", "center", "right", "justify" };
     private Gtk.ToggleButton painter_button;
+    private Gtk.MenuButton table_button;
     private Gtk.ToggleButton bullets_button;
     private Gtk.ToggleButton numbering_button;
 
@@ -48,6 +49,25 @@ public class Quill.FormatBar : Gtk.Box {
             child_spacing = 12,
             line_spacing = 4
         };
+
+        // --- Insert and table tools ---------------------------------------------------------
+        var insert = new Gtk.MenuButton () {
+            label = _("Insert"),
+            tooltip_text = _("Insert"),
+            menu_model = insert_menu ()
+        };
+        insert.update_property (Gtk.AccessibleProperty.LABEL, _("Insert"), -1);
+        table_button = new Gtk.MenuButton () {
+            label = _("Table"),
+            tooltip_text = _("Table Tools"),
+            menu_model = table_menu (),
+            visible = false
+        };
+        table_button.update_property (Gtk.AccessibleProperty.LABEL, _("Table Tools"), -1);
+        var tools = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
+        tools.append (insert);
+        tools.append (table_button);
+        wrap.append (tools);
 
         // --- Style and font ---------------------------------------------------------------
         style_dropdown = new Gtk.DropDown (style_names, null) {
@@ -238,6 +258,12 @@ public class Quill.FormatBar : Gtk.Box {
             done ();
         });
         group.add_action (case_action);
+        var table_action = new SimpleAction ("table", VariantType.STRING);
+        table_action.activate.connect ((p) => {
+            command (p.get_string (), null);
+            done ();
+        });
+        group.add_action (table_action);
         insert_action_group ("fmt", group);
     }
 
@@ -269,6 +295,7 @@ public class Quill.FormatBar : Gtk.Box {
     /** Shows the formatting at the caret. */
     public void sync (Engine.EditState state) {
         syncing = true;
+        table_button.visible = state.in_table;
         bold_button.active = state.bold;
         italic_button.active = state.italic;
         underline_button.active = state.underline;
@@ -353,6 +380,58 @@ public class Quill.FormatBar : Gtk.Box {
         button.update_property (Gtk.AccessibleProperty.LABEL, label, -1);
         button.clicked.connect (() => command (engine_command, null));
         return button;
+    }
+
+    private static MenuModel insert_menu () {
+        var menu = new Menu ();
+        var objects = new Menu ();
+        objects.append (_("Picture…"), "win.insert-picture");
+        objects.append (_("Table…"), "win.insert-table");
+        objects.append (_("Link…"), "win.insert-link");
+        objects.append (_("Symbol…"), "win.insert-symbol");
+        objects.append (_("Bookmark…"), "win.insert-bookmark");
+        menu.append_section (null, objects);
+        var page = new Menu ();
+        page.append (_("Page Break"), "win.insert-page-break");
+        page.append (_("Page Number"), "win.insert-page-number");
+        page.append (_("Header…"), "win.insert-header");
+        page.append (_("Footer…"), "win.insert-footer");
+        menu.append_section (null, page);
+        return menu;
+    }
+
+    private static MenuModel table_menu () {
+        var menu = new Menu ();
+        string[] ids = { "table.insertRowAbove", "table.insertRowBelow", "table.insertColumnLeft", "table.insertColumnRight" };
+        string[] names = { _("Insert Row Above"), _("Insert Row Below"), _("Insert Column Left"), _("Insert Column Right") };
+        var insert = new Menu ();
+        for (int i = 0; i < ids.length; i++) {
+            var item = new MenuItem (names[i], null);
+            item.set_action_and_target_value ("fmt.table", new Variant.string (ids[i]));
+            insert.append_item (item);
+        }
+        menu.append_section (null, insert);
+
+        string[] cell_ids = { "table.merge", "table.split" };
+        string[] cell_names = { _("Merge Cells"), _("Split Cells") };
+        var cells = new Menu ();
+        for (int i = 0; i < cell_ids.length; i++) {
+            var item = new MenuItem (cell_names[i], null);
+            item.set_action_and_target_value ("fmt.table", new Variant.string (cell_ids[i]));
+            cells.append_item (item);
+        }
+        menu.append_section (null, cells);
+
+        string[] delete_ids = { "table.deleteRow", "table.deleteColumn", "table.deleteTable" };
+        string[] delete_names = { _("Delete Row"), _("Delete Column"), _("Delete Table") };
+        var delete = new Menu ();
+        for (int i = 0; i < delete_ids.length; i++) {
+            var item = new MenuItem (delete_names[i], null);
+            item.set_action_and_target_value ("fmt.table", new Variant.string (delete_ids[i]));
+            delete.append_item (item);
+        }
+        menu.append_section (null, delete);
+        return menu;
     }
 
     private static MenuModel highlight_menu () {

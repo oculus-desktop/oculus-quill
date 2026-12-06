@@ -85,6 +85,8 @@ public class Quill.Application : Gtk.Application {
         set_accels_for_action ("win.undo", { "<Control>z" });
         set_accels_for_action ("win.redo", { "<Control><Shift>z", "<Control>y" });
         set_accels_for_action ("win.find", { "<Control>f" });
+        set_accels_for_action ("win.insert-link", { "<Control>k" });
+        set_accels_for_action ("win.insert-page-break", { "<Control>Return" });
         set_accels_for_action ("win.replace", { "<Control>h" });
         set_accels_for_action ("win.goto-page", { "<Control><Alt>g" });
         set_accels_for_action ("win.find-next", { "<Control>g", "F3" });

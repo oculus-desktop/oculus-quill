@@ -137,7 +137,15 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             if (files == null || files.data == null) {
                 return false;
             }
-            open_file (files.data);
+            var dropped = files.data;
+            var name = (dropped.get_basename () ?? "").down ();
+            foreach (var extension in new string[] { ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff" }) {
+                if (name.has_suffix (extension) && document_view.page_count > 0) {
+                    document_view.insert_picture_file.begin (dropped);
+                    return true;
+                }
+            }
+            open_file (dropped);
             return true;
         });
         stack.add_controller (file_drop);
@@ -228,6 +236,36 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         var find_previous = new SimpleAction ("find-previous", null);
         find_previous.activate.connect (() => document_view.find_next (false));
         add_action (find_previous);
+
+        // Insert menu.
+        var insert_link = new SimpleAction ("insert-link", null);
+        insert_link.activate.connect (() => InsertDialogs.link (document_view, this));
+        add_action (insert_link);
+        var insert_table = new SimpleAction ("insert-table", null);
+        insert_table.activate.connect (() => InsertDialogs.table (document_view, this));
+        add_action (insert_table);
+        var insert_bookmark = new SimpleAction ("insert-bookmark", null);
+        insert_bookmark.activate.connect (() => InsertDialogs.bookmark (document_view, this));
+        add_action (insert_bookmark);
+        var insert_symbol = new SimpleAction ("insert-symbol", null);
+        insert_symbol.activate.connect (() => InsertDialogs.symbol (document_view, this));
+        add_action (insert_symbol);
+        var insert_picture = new SimpleAction ("insert-picture", null);
+        insert_picture.activate.connect (() => InsertDialogs.picture.begin (document_view, this));
+        add_action (insert_picture);
+        var insert_header = new SimpleAction ("insert-header", null);
+        insert_header.activate.connect (() => InsertDialogs.page_text (document_view, this, true));
+        add_action (insert_header);
+        var insert_footer = new SimpleAction ("insert-footer", null);
+        insert_footer.activate.connect (() => InsertDialogs.page_text (document_view, this, false));
+        add_action (insert_footer);
+        var page_break = new SimpleAction ("insert-page-break", null);
+        page_break.activate.connect (() => document_view.run.begin ("insert.pageBreak"));
+        add_action (page_break);
+        var page_number = new SimpleAction ("insert-page-number", null);
+        page_number.activate.connect (() =>
+            document_view.run.begin ("insert.pageNumber", "{\"position\":\"bottom\",\"align\":\"center\"}"));
+        add_action (page_number);
 
         var replace = new SimpleAction ("replace", null);
         replace.activate.connect (() => document_view.show_find (true));
@@ -667,6 +705,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         var navigation = new Adw.ShortcutsSection (_("Find and View"));
         navigation.add (new Adw.ShortcutsItem.from_action (_("Find…"), "win.find"));
         navigation.add (new Adw.ShortcutsItem.from_action (_("Find and Replace"), "win.replace"));
+        navigation.add (new Adw.ShortcutsItem.from_action (_("Insert Link…"), "win.insert-link"));
         navigation.add (new Adw.ShortcutsItem.from_action (_("Go to Page…"), "win.goto-page"));
         navigation.add (new Adw.ShortcutsItem.from_action (_("Find Next"), "win.find-next"));
         navigation.add (new Adw.ShortcutsItem.from_action (_("Find Previous"), "win.find-previous"));

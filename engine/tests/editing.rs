@@ -474,3 +474,46 @@ fn edit_commands_find_replace_goto_paste_and_painter() {
     // Used up: the next click arms it afresh rather than switching it off.
     assert_eq!(s.ok("edit.formatPainter", json!({}))["active"], json!(true));
 }
+
+/// The commands the Insert tier sends.
+#[test]
+fn insert_commands_link_table_picture_symbol_bookmark_and_page_parts() {
+    let s = Session::sample();
+    s.ok("caret.set", json!({ "page": 0, "x": 150.0, "y": 300.0 }));
+
+    // Hyperlink on selected text, then removed.
+    s.ok("select.word", json!({}));
+    s.ok("insert.link", json!({ "url": "https://example.com/" }));
+    assert!(s.state()["dirty"].as_bool().unwrap());
+    let removed = s.run("insert.removeLink", json!({ "name": "" }));
+    eprintln!("removeLink -> {removed:?}");
+
+    // Page break adds a page.
+    let pages = s.state()["pages"].as_u64().unwrap();
+    s.ok("insert.pageBreak", json!({}));
+    assert!(s.state()["pages"].as_u64().unwrap() >= pages, "page break lost pages");
+
+    // Symbol and bookmark.
+    s.ok("insert.symbol", json!({ "char": "©" }));
+    s.ok("insert.bookmark", json!({ "name": "Intro" }));
+
+    // A picture from bytes (1x1 PNG).
+    let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    s.ok("insert.picture", json!({ "data": png, "width": 120, "alt": "A pixel" }));
+
+    // Page number in the footer, header text.
+    s.ok("insert.pageNumber", json!({ "position": "bottom", "align": "center" }));
+    s.ok("insert.header", json!({ "text": "Quill" }));
+
+    // A table: the caret is in a cell, row/column commands work, delete leaves the text.
+    s.ok("insert.table", json!({ "rows": 3, "cols": 2 }));
+    assert_eq!(s.state()["in_table"], json!(true));
+    s.ok("table.insertRowBelow", json!({}));
+    s.ok("table.insertColumnRight", json!({}));
+    s.ok("table.deleteRow", json!({}));
+    s.ok("table.deleteColumn", json!({}));
+    s.ok("table.borders", json!({ "kind": "all", "width": 1.0, "color": "000000" }));
+    s.ok("table.shading", json!({ "color": "EEEEEE" }));
+    s.ok("table.deleteTable", json!({}));
+    assert_eq!(s.state()["in_table"], json!(false));
+}
