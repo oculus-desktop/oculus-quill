@@ -34,8 +34,7 @@ public class Quill.DocumentView : Gtk.Box {
 
     private Gtk.ScrolledWindow scrolled;
     private Gtk.Box pages_box;
-    private Gtk.Label page_label;
-    private Gtk.Button zoom_label_button;
+    private Granite.OverlayBar page_bar;
     private Gtk.Stack content_stack;
 
     private PageWidget[] pages = {};
@@ -114,8 +113,13 @@ public class Quill.DocumentView : Gtk.Box {
 
         append (build_format_bar ());
         append (build_search_bar ());
-        append (content_stack);
-        append (build_status_bar ());
+        // The page indicator floats over the document and steps aside when the pointer nears it.
+        var overlay = new Gtk.Overlay () {
+            child = content_stack,
+            vexpand = true
+        };
+        page_bar = new Granite.OverlayBar (overlay);
+        append (overlay);
         setup_input ();
 
         var vadj = scrolled.vadjustment;
@@ -156,49 +160,6 @@ public class Quill.DocumentView : Gtk.Box {
             refresh_source = 0;
         }
         base.dispose ();
-    }
-
-    private Gtk.Widget build_status_bar () {
-        page_label = new Gtk.Label ("") {
-            halign = Gtk.Align.START,
-            margin_start = 6
-        };
-        page_label.add_css_class ("numeric");
-
-        var zoom_out = new Gtk.Button.from_icon_name ("zoom-out-symbolic") {
-            action_name = "win.zoom-out",
-            tooltip_text = _("Zoom Out")
-        };
-        zoom_out.add_css_class ("flat");
-
-        zoom_label_button = new Gtk.Button.with_label ("100%") {
-            action_name = "win.zoom-reset",
-            tooltip_text = _("Reset Zoom")
-        };
-        zoom_label_button.add_css_class ("flat");
-        zoom_label_button.add_css_class ("numeric");
-
-        var zoom_in = new Gtk.Button.from_icon_name ("zoom-in-symbolic") {
-            action_name = "win.zoom-in",
-            tooltip_text = _("Zoom In")
-        };
-        zoom_in.add_css_class ("flat");
-
-        var fit_width = new Gtk.Button.from_icon_name ("zoom-fit-best-symbolic") {
-            action_name = "win.zoom-fit-width",
-            tooltip_text = _("Fit Page Width")
-        };
-        fit_width.add_css_class ("flat");
-
-        var bar = new Gtk.ActionBar ();
-        bar.pack_start (page_label);
-        bar.pack_end (zoom_in);
-        bar.pack_end (zoom_label_button);
-        bar.pack_end (zoom_out);
-        bar.pack_end (fit_width);
-
-        update_status ();
-        return bar;
     }
 
     // --- Opening ---------------------------------------------------------------------------
@@ -341,11 +302,11 @@ public class Quill.DocumentView : Gtk.Box {
 
     private void update_status () {
         if (pages.length == 0) {
-            page_label.label = "";
+            page_bar.visible = false;
         } else {
-            page_label.label = _("Page %d of %d").printf (current_page + 1, pages.length);
+            page_bar.label = _("Page %d of %d").printf (current_page + 1, pages.length);
+            page_bar.visible = true;
         }
-        zoom_label_button.label = "%d%%".printf ((int) Math.round (zoom * 100));
     }
 
     // --- Rendering -------------------------------------------------------------------------
@@ -764,6 +725,15 @@ public class Quill.DocumentView : Gtk.Box {
         search_entry.text = text;
     }
 
+    /** Jumps to the next (or previous) match of the text in the find bar. */
+    public void find_next (bool forward = true) {
+        if (search_entry.text == "") {
+            show_find ();
+            return;
+        }
+        find_text.begin (forward);
+    }
+
     public void show_find () {
         search_bar.search_mode_enabled = true;
         search_entry.grab_focus ();
@@ -771,7 +741,7 @@ public class Quill.DocumentView : Gtk.Box {
 
     private Gtk.Widget build_search_bar () {
         search_entry = new Gtk.SearchEntry () {
-            placeholder_text = _("Find in document"),
+            placeholder_text = _("Find in Document"),
             width_chars = 32
         };
         search_status = new Gtk.Label ("");
@@ -779,17 +749,24 @@ public class Quill.DocumentView : Gtk.Box {
         search_status.add_css_class ("numeric");
 
         var previous = new Gtk.Button.from_icon_name ("go-up-symbolic") {
-            tooltip_text = _("Previous Match")
+            tooltip_markup = Application.accel_tooltip ("win.find-previous", _("Previous Match"))
         };
+        previous.update_property (Gtk.AccessibleProperty.LABEL, _("Previous Match"), -1);
         var next = new Gtk.Button.from_icon_name ("go-down-symbolic") {
-            tooltip_text = _("Next Match")
+            tooltip_markup = Application.accel_tooltip ("win.find-next", _("Next Match"))
         };
+        next.update_property (Gtk.AccessibleProperty.LABEL, _("Next Match"), -1);
+        search_entry.update_property (Gtk.AccessibleProperty.LABEL, _("Find in Document"), -1);
+
+        var arrows = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
+        arrows.add_css_class ("linked");
+        arrows.append (previous);
+        arrows.append (next);
 
         var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
         box.append (search_entry);
+        box.append (arrows);
         box.append (search_status);
-        box.append (previous);
-        box.append (next);
 
         search_bar = new Gtk.SearchBar () {
             child = box
@@ -831,9 +808,13 @@ public class Quill.DocumentView : Gtk.Box {
         }
         if (count == 0) {
             search_status.label = _("No matches");
+            announce (search_status.label, Gtk.AccessibleAnnouncementPriority.MEDIUM);
             return;
         }
         search_status.label = count > 0 ? ngettext ("%d match", "%d matches", count).printf (count) : "";
+        if (count > 0) {
+            announce (search_status.label, Gtk.AccessibleAnnouncementPriority.LOW);
+        }
         yield run (forward ? "edit.findNext" : "edit.findPrevious", params);
     }
 
@@ -842,19 +823,22 @@ public class Quill.DocumentView : Gtk.Box {
     private Gtk.Widget build_format_bar () {
         bold_button = new Gtk.ToggleButton () {
             icon_name = "format-text-bold-symbolic",
-            tooltip_text = Granite.markup_accel_tooltip ({ "<Control>b" }, _("Bold")),
+            tooltip_markup = Application.accel_tooltip ("win.bold", _("Bold")),
             focus_on_click = false
         };
         italic_button = new Gtk.ToggleButton () {
             icon_name = "format-text-italic-symbolic",
-            tooltip_text = Granite.markup_accel_tooltip ({ "<Control>i" }, _("Italic")),
+            tooltip_markup = Application.accel_tooltip ("win.italic", _("Italic")),
             focus_on_click = false
         };
         underline_button = new Gtk.ToggleButton () {
             icon_name = "format-text-underline-symbolic",
-            tooltip_text = Granite.markup_accel_tooltip ({ "<Control>u" }, _("Underline")),
+            tooltip_markup = Application.accel_tooltip ("win.underline", _("Underline")),
             focus_on_click = false
         };
+        bold_button.update_property (Gtk.AccessibleProperty.LABEL, _("Bold"), -1);
+        italic_button.update_property (Gtk.AccessibleProperty.LABEL, _("Italic"), -1);
+        underline_button.update_property (Gtk.AccessibleProperty.LABEL, _("Underline"), -1);
         bold_button.toggled.connect (() => { if (!syncing_format) toggle_bold (); });
         italic_button.toggled.connect (() => { if (!syncing_format) toggle_italic (); });
         underline_button.toggled.connect (() => { if (!syncing_format) toggle_underline (); });
@@ -865,6 +849,7 @@ public class Quill.DocumentView : Gtk.Box {
             focus_on_click = false,
             width_chars = 3
         };
+        size_spin.update_property (Gtk.AccessibleProperty.LABEL, _("Font Size"), -1);
         size_spin.value_changed.connect (() => {
             if (!syncing_format) {
                 set_font_size (size_spin.value);
@@ -965,14 +950,18 @@ public class Quill.DocumentView : Gtk.Box {
         var alt = (state & Gdk.ModifierType.ALT_MASK) != 0;
         var ext = shift ? "{\"extend\":true}" : null;
 
+        // Ctrl+Tab leaves the document, since a plain Tab types one. (Undo, Redo, Find and the
+        // formatting shortcuts are window actions, see MainWindow.)
+        if (ctrl && !alt && (keyval == Gdk.Key.Tab || keyval == Gdk.Key.ISO_Left_Tab)) {
+            var root = get_root ();
+            if (root != null) {
+                root.child_focus (shift ? Gtk.DirectionType.TAB_BACKWARD : Gtk.DirectionType.TAB_FORWARD);
+            }
+            return true;
+        }
+
         if (ctrl && !alt) {
             switch (Gdk.keyval_to_lower (keyval)) {
-                case Gdk.Key.z:
-                    if (shift) redo (); else undo ();
-                    return true;
-                case Gdk.Key.y:
-                    redo ();
-                    return true;
                 case Gdk.Key.x:
                     cut ();
                     return true;
@@ -984,21 +973,6 @@ public class Quill.DocumentView : Gtk.Box {
                     return true;
                 case Gdk.Key.a:
                     select_all ();
-                    return true;
-                case Gdk.Key.b:
-                    toggle_bold ();
-                    return true;
-                case Gdk.Key.i:
-                    toggle_italic ();
-                    return true;
-                case Gdk.Key.u:
-                    toggle_underline ();
-                    return true;
-                case Gdk.Key.f:
-                    show_find ();
-                    return true;
-                case Gdk.Key.g:
-                    find_text.begin (!shift);
                     return true;
                 default:
                     break;

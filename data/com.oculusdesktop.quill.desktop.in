@@ -7,10 +7,16 @@ GenericName=Word Processor
 Comment=Write and edit documents
 Categories=Office;WordProcessor;
 Keywords=word;processor;document;docx;doc;odt;rtf;writer;office;text;
-MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.oasis.opendocument.text;application/rtf;application/msword;text/markdown;
+MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.oasis.opendocument.text;application/rtf;text/rtf;application/msword;text/markdown;text/plain;text/html;application/vnd.oasis.opendocument.text-template;application/vnd.openxmlformats-officedocument.wordprocessingml.template;
 
 Icon=com.oculusdesktop.quill
 Exec=com.oculusdesktop.quill %U
+DBusActivatable=true
+Actions=new-document;
 Terminal=false
 StartupNotify=true
 OnlyShowIn=Pantheon;
+
+[Desktop Action new-document]
+Name=New Document
+Exec=com.oculusdesktop.quill --new-document

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: com.oculusdesktop.quill\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 13:46-0500\n"
+"POT-Creation-Date: 2026-12-06 15:45-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,212 +18,364 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: src/MainWindow.vala:27 src/MainWindow.vala:80 src/MainWindow.vala:297
+#: src/Application.vala:15
+msgid "Start a new document"
+msgstr ""
+
+#: src/MainWindow.vala:34 src/MainWindow.vala:87 src/MainWindow.vala:614
 #: data/com.oculusdesktop.quill.desktop.in:5
 #: data/com.oculusdesktop.quill.metainfo.xml.in:9
 msgid "Quill"
 msgstr ""
 
-#: src/MainWindow.vala:43
+#: src/MainWindow.vala:50 src/MainWindow.vala:111 src/MainWindow.vala:569
+#: data/com.oculusdesktop.quill.desktop.in:21
+msgid "New Document"
+msgstr ""
+
+#: src/MainWindow.vala:54 src/MainWindow.vala:570
 msgid "Open…"
 msgstr ""
 
-#: src/MainWindow.vala:48 src/MainWindow.vala:275
-msgid "Undo"
-msgstr ""
-
-#: src/MainWindow.vala:53 src/MainWindow.vala:277
-msgid "Redo"
-msgstr ""
-
-#: src/MainWindow.vala:58 src/MainWindow.vala:340
+#: src/MainWindow.vala:58 src/MainWindow.vala:571 src/MainWindow.vala:668
 msgid "Save"
 msgstr ""
 
-#: src/MainWindow.vala:63
-msgid "Save As…"
+#: src/MainWindow.vala:63 src/MainWindow.vala:498 src/MainWindow.vala:577
+msgid "Undo"
 msgstr ""
 
-#: src/MainWindow.vala:64
-msgid "Export as PDF…"
+#: src/MainWindow.vala:67 src/MainWindow.vala:500 src/MainWindow.vala:578
+msgid "Redo"
 msgstr ""
 
-#: src/MainWindow.vala:66
-msgid "About Quill"
+#: src/MainWindow.vala:78
+msgid "Main Menu"
 msgstr ""
 
-#: src/MainWindow.vala:71
-msgid "Menu"
-msgstr ""
-
-#: src/MainWindow.vala:76
+#: src/MainWindow.vala:83 src/MainWindow.vala:589
 msgid "Find…"
 msgstr ""
 
-#: src/MainWindow.vala:95
+#: src/MainWindow.vala:105
 msgid "Write Something"
 msgstr ""
 
-#: src/MainWindow.vala:96
+#: src/MainWindow.vala:106
 msgid ""
-"Open a document to read it here. Quill opens DOCX, ODT, RTF, Markdown and "
-"plain text."
+"Start a new document or open an existing one. Quill works with DOCX, ODT, "
+"RTF, Markdown and plain text."
 msgstr ""
 
-#: src/MainWindow.vala:101
-msgid "Open a Document"
+#: src/MainWindow.vala:112
+msgid "Start with a blank page"
 msgstr ""
 
-#: src/MainWindow.vala:102
+#: src/MainWindow.vala:117
+msgid "Open a Document…"
+msgstr ""
+
+#: src/MainWindow.vala:118
 msgid "Choose a file from your computer"
 msgstr ""
 
-#: src/MainWindow.vala:194
+#: src/MainWindow.vala:259 src/MainWindow.vala:404
+msgid "Untitled Document"
+msgstr ""
+
+#: src/MainWindow.vala:286 src/MainWindow.vala:572 src/MainWindow.vala:860
+msgid "Save As…"
+msgstr ""
+
+#: src/MainWindow.vala:287
+msgid "Export to PDF…"
+msgstr ""
+
+#: src/MainWindow.vala:289
+msgid "Open Recent"
+msgstr ""
+
+#: src/MainWindow.vala:293 src/MainWindow.vala:599
+msgid "Preferences"
+msgstr ""
+
+#: src/MainWindow.vala:294 src/MainWindow.vala:600
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+#: src/MainWindow.vala:295
+msgid "About Quill"
+msgstr ""
+
+#: src/MainWindow.vala:300 src/MainWindow.vala:315 src/MainWindow.vala:593
+msgid "Zoom Out"
+msgstr ""
+
+#: src/MainWindow.vala:304 src/MainWindow.vala:594
+msgid "Reset Zoom"
+msgstr ""
+
+#: src/MainWindow.vala:309 src/MainWindow.vala:316 src/MainWindow.vala:592
+msgid "Zoom In"
+msgstr ""
+
+#: src/MainWindow.vala:313 src/MainWindow.vala:317 src/MainWindow.vala:549
+msgid "Fit Page Width"
+msgstr ""
+
+#: src/MainWindow.vala:365
+msgid "No Recent Documents"
+msgstr ""
+
+#: src/MainWindow.vala:399
+msgid "Couldn’t create a new document"
+msgstr ""
+
+#: src/MainWindow.vala:410 src/MainWindow.vala:568
 msgid "Documents"
 msgstr ""
 
-#: src/MainWindow.vala:227
-msgid "Save changes before opening another document?"
+#: src/MainWindow.vala:414
+msgid "All Files"
 msgstr ""
 
-#: src/MainWindow.vala:275
+#: src/MainWindow.vala:422
+msgid "Open a Document"
+msgstr ""
+
+#: src/MainWindow.vala:448
+#, c-format
+msgid "Save changes to “%s” before opening another document?"
+msgstr ""
+
+#: src/MainWindow.vala:448
+msgid "Discard"
+msgstr ""
+
+#: src/MainWindow.vala:498
 #, c-format
 msgid "Undo %s"
 msgstr ""
 
-#: src/MainWindow.vala:277
+#: src/MainWindow.vala:500
 #, c-format
 msgid "Redo %s"
 msgstr ""
 
-#: src/MainWindow.vala:301
+#: src/MainWindow.vala:517
+msgid "Unsaved changes"
+msgstr ""
+
+#: src/MainWindow.vala:524
+msgid "Saving"
+msgstr ""
+
+#: src/MainWindow.vala:530
+msgid "Default File Format"
+msgstr ""
+
+#: src/MainWindow.vala:531
+msgid "Used for new documents, and when a name has no extension"
+msgstr ""
+
+#: src/MainWindow.vala:546
+msgid "View"
+msgstr ""
+
+#: src/MainWindow.vala:548
+msgid "Actual Size"
+msgstr ""
+
+#: src/MainWindow.vala:551
+msgid "Zoom When Opening"
+msgstr ""
+
+#: src/MainWindow.vala:573
+msgid "Quit"
+msgstr ""
+
+#: src/MainWindow.vala:576
+msgid "Editing"
+msgstr ""
+
+#: src/MainWindow.vala:579
+msgid "Cut"
+msgstr ""
+
+#: src/MainWindow.vala:580
+msgid "Copy"
+msgstr ""
+
+#: src/MainWindow.vala:581
+msgid "Paste"
+msgstr ""
+
+#: src/MainWindow.vala:582
+msgid "Select All"
+msgstr ""
+
+#: src/MainWindow.vala:583 src/Widgets/DocumentView.vala:826
+#: src/Widgets/DocumentView.vala:839
+msgid "Bold"
+msgstr ""
+
+#: src/MainWindow.vala:584 src/Widgets/DocumentView.vala:831
+#: src/Widgets/DocumentView.vala:840
+msgid "Italic"
+msgstr ""
+
+#: src/MainWindow.vala:585 src/Widgets/DocumentView.vala:836
+#: src/Widgets/DocumentView.vala:841
+msgid "Underline"
+msgstr ""
+
+#: src/MainWindow.vala:588
+msgid "Find and View"
+msgstr ""
+
+#: src/MainWindow.vala:590
+msgid "Find Next"
+msgstr ""
+
+#: src/MainWindow.vala:591
+msgid "Find Previous"
+msgstr ""
+
+#: src/MainWindow.vala:595
+msgid "Move Focus out of the Document"
+msgstr ""
+
+#: src/MainWindow.vala:598
+msgid "General"
+msgstr ""
+
+#: src/MainWindow.vala:618
 msgid ""
 "Write and edit documents. Quill is not affiliated with or endorsed by "
 "Microsoft."
 msgstr ""
 
-#: src/MainWindow.vala:306
+#: src/MainWindow.vala:623
 msgid "translator-credits"
 msgstr ""
 
-#: src/MainWindow.vala:314
+#: src/MainWindow.vala:631
 msgid "Document engine"
 msgstr ""
 
-#: src/MainWindow.vala:339
-msgid "If you don’t save, your changes will be lost."
+#: src/MainWindow.vala:658
+msgid "If you don’t save, your changes will be permanently lost."
 msgstr ""
 
-#: src/MainWindow.vala:340
+#: src/MainWindow.vala:665
 msgid "Cancel"
 msgstr ""
 
-#: src/MainWindow.vala:340
-msgid "Discard Changes"
-msgstr ""
-
-#: src/MainWindow.vala:352
-msgid "this document"
-msgstr ""
-
-#: src/MainWindow.vala:353
+#: src/MainWindow.vala:692
 #, c-format
 msgid "Save changes to “%s” before closing?"
 msgstr ""
 
-#: src/MainWindow.vala:399
+#: src/MainWindow.vala:692
+msgid "Close Without Saving"
+msgstr ""
+
+#: src/MainWindow.vala:738
 msgid "Save As"
 msgstr ""
 
-#: src/MainWindow.vala:423
+#: src/MainWindow.vala:773
 msgid "Export as PDF"
 msgstr ""
 
-#: src/MainWindow.vala:433
+#: src/MainWindow.vala:783
 #, c-format
 msgid "Couldn’t export “%s”"
 msgstr ""
 
-#: src/MainWindow.vala:437
+#: src/MainWindow.vala:787
 #, c-format
 msgid "Exported “%s”"
 msgstr ""
 
-#: src/MainWindow.vala:442
+#: src/MainWindow.vala:788
+msgid "Show in Files"
+msgstr ""
+
+#: src/MainWindow.vala:798
 msgid "Untitled"
 msgstr ""
 
-#: src/MainWindow.vala:479
+#: src/MainWindow.vala:817
+msgid "PDF Document (.pdf)"
+msgstr ""
+
+#: src/MainWindow.vala:835
+#, c-format
+msgid "Saving as “%s”"
+msgstr ""
+
+#: src/MainWindow.vala:850
 #, c-format
 msgid "Couldn’t save “%s”"
 msgstr ""
 
-#: src/MainWindow.vala:484
+#: src/MainWindow.vala:851
+msgid ""
+"Your changes are still in the document. Try saving under another name or in "
+"another folder."
+msgstr ""
+
+#: src/MainWindow.vala:858
+msgid "Unknown error"
+msgstr ""
+
+#: src/MainWindow.vala:859
+msgid "Close"
+msgstr ""
+
+#: src/MainWindow.vala:874
 #, c-format
 msgid "Couldn’t open “%s”"
 msgstr ""
 
-#: src/Widgets/DocumentView.vala:170
-msgid "Zoom Out"
-msgstr ""
-
-#: src/Widgets/DocumentView.vala:176
-msgid "Reset Zoom"
-msgstr ""
-
-#: src/Widgets/DocumentView.vala:183
-msgid "Zoom In"
+#: src/MainWindow.vala:875
+msgid "The file may be damaged, or in a format Quill can’t read."
 msgstr ""
 
 #: src/Widgets/DocumentView.vala:189
-msgid "Fit Page Width"
-msgstr ""
-
-#: src/Widgets/DocumentView.vala:220
 msgid "The document could not be read."
 msgstr ""
 
-#: src/Widgets/DocumentView.vala:338
+#: src/Widgets/DocumentView.vala:307
 #, c-format
 msgid "Page %d of %d"
 msgstr ""
 
-#: src/Widgets/DocumentView.vala:766
-msgid "Find in document"
+#: src/Widgets/DocumentView.vala:744 src/Widgets/DocumentView.vala:759
+msgid "Find in Document"
 msgstr ""
 
-#: src/Widgets/DocumentView.vala:774
+#: src/Widgets/DocumentView.vala:752 src/Widgets/DocumentView.vala:754
 msgid "Previous Match"
 msgstr ""
 
-#: src/Widgets/DocumentView.vala:777
+#: src/Widgets/DocumentView.vala:756 src/Widgets/DocumentView.vala:758
 msgid "Next Match"
 msgstr ""
 
-#: src/Widgets/DocumentView.vala:825
+#: src/Widgets/DocumentView.vala:810
 msgid "No matches"
 msgstr ""
 
-#: src/Widgets/DocumentView.vala:828
+#: src/Widgets/DocumentView.vala:814
 #, c-format
 msgid "%d match"
 msgid_plural "%d matches"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Widgets/DocumentView.vala:837
-msgid "Bold"
-msgstr ""
-
-#: src/Widgets/DocumentView.vala:842
-msgid "Italic"
-msgstr ""
-
-#: src/Widgets/DocumentView.vala:847
-msgid "Underline"
-msgstr ""
-
-#: src/Widgets/DocumentView.vala:856
+#: src/Widgets/DocumentView.vala:848 src/Widgets/DocumentView.vala:852
 msgid "Font Size"
 msgstr ""
 
@@ -315,10 +467,10 @@ msgstr ""
 msgid "Dark style"
 msgstr ""
 
-#: data/com.oculusdesktop.quill.metainfo.xml.in:80
+#: data/com.oculusdesktop.quill.metainfo.xml.in:82
 msgid "Oculus Desktop Project"
 msgstr ""
 
-#: data/com.oculusdesktop.quill.metainfo.xml.in:86
+#: data/com.oculusdesktop.quill.metainfo.xml.in:88
 msgid "First preview: open, view, edit and save documents, and export to PDF."
 msgstr ""

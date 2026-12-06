@@ -26,6 +26,15 @@ i18n.merge_file(
     install_dir: join_paths(get_option('datadir'), 'applications'),
 )
 
+# Lets the desktop start Quill, or its "New Document" action, over D-Bus.
+configure_file(
+    input: meson.project_name() + '.service.in',
+    output: meson.project_name() + '.service',
+    configuration: {'bindir': join_paths(get_option('prefix'), get_option('bindir'))},
+    install: true,
+    install_dir: join_paths(get_option('datadir'), 'dbus-1', 'services')
+)
+
 i18n.merge_file(
     input: meson.project_name() + '.metainfo.xml.in',
     output: meson.project_name() + '.metainfo.xml',

@@ -62,6 +62,8 @@
     <mediatype>application/rtf</mediatype>
     <mediatype>application/msword</mediatype>
     <mediatype>text/markdown</mediatype>
+    <mediatype>text/plain</mediatype>
+    <mediatype>text/html</mediatype>
   </provides>
   <requires>
     <display_length compare="ge">360</display_length>

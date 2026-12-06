@@ -17,6 +17,12 @@ namespace Quill.Style {
             scrolledwindow.quill-canvas {
                 background-color: alpha(currentColor, 0.06);
             }
+
+            /* Keyboard focus on the document is visible, as it is on any other control. */
+            scrolledwindow.quill-canvas:focus-visible {
+                outline: 2px solid @accent_color;
+                outline-offset: -2px;
+            }
         """);
 
         Gtk.StyleContext.add_provider_for_display (

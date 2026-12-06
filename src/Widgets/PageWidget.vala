@@ -143,7 +143,8 @@ public class Quill.PageWidget : Gtk.Widget {
 
         // Selection: the accent colour, see-through so the text stays readable.
         if (selection.length > 0) {
-            var accent = Gdk.RGBA () { red = 0.21f, green = 0.45f, blue = 0.9f, alpha = 0.32f };
+            var accent = Adw.StyleManager.get_default ().get_accent_color ().to_rgba ();
+            accent.alpha = 0.32f;
             foreach (var r in selection) {
                 snapshot.append_color (accent, Graphene.Rect ().init (
                     (float) (r.x * px_per_pt), (float) (r.y * px_per_pt),

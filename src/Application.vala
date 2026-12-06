@@ -11,6 +11,37 @@ public class Quill.Application : Gtk.Application {
             application_id: "com.oculusdesktop.quill",
             flags: ApplicationFlags.HANDLES_OPEN
         );
+        add_main_option ("new-document", 'n', OptionFlags.NONE, OptionArg.NONE,
+            _("Start a new document"), null);
+    }
+
+    private bool new_document_requested = false;
+
+    protected override int handle_local_options (VariantDict options) {
+        if (!options.contains ("new-document")) {
+            return -1;
+        }
+        try {
+            register (null);
+        } catch (Error e) {
+            warning ("register: %s", e.message);
+            return -1;
+        }
+        if (is_remote) {
+            // Quill is already running: ask it to make the document, then leave.
+            activate_action ("new-document", null);
+            return 0;
+        }
+        // First instance: carry on starting up, and make the document when activated.
+        new_document_requested = true;
+        return -1;
+    }
+
+    /** Tooltip markup with the accelerators currently bound to `action`, e.g. "Save  Ctrl+S". */
+    public static string accel_tooltip (string action, string label) {
+        var app = GLib.Application.get_default () as Gtk.Application;
+        var accels = app != null ? app.get_accels_for_action (action) : new string[0];
+        return Granite.markup_accel_tooltip (accels, label);
     }
 
     static construct {
@@ -35,8 +66,32 @@ public class Quill.Application : Gtk.Application {
             }
         });
         add_action (quit_action);
+
+        var new_document = new SimpleAction ("new-document", null);
+        new_document.activate.connect (() => {
+            var win = active_window as MainWindow;
+            if (win == null) {
+                win = new MainWindow (this);
+                win.start_new ();
+                win.present ();
+            } else {
+                win.activate_action ("new", null);
+                win.present ();
+            }
+        });
+        add_action (new_document);
         set_accels_for_action ("app.quit", { "<Control>q" });
         set_accels_for_action ("win.new", { "<Control>n" });
+        set_accels_for_action ("win.undo", { "<Control>z" });
+        set_accels_for_action ("win.redo", { "<Control><Shift>z", "<Control>y" });
+        set_accels_for_action ("win.find", { "<Control>f" });
+        set_accels_for_action ("win.find-next", { "<Control>g", "F3" });
+        set_accels_for_action ("win.find-previous", { "<Control><Shift>g", "<Shift>F3" });
+        set_accels_for_action ("win.bold", { "<Control>b" });
+        set_accels_for_action ("win.italic", { "<Control>i" });
+        set_accels_for_action ("win.underline", { "<Control>u" });
+        set_accels_for_action ("win.preferences", { "<Control>comma" });
+        set_accels_for_action ("win.shortcuts", { "<Control>question", "<Control>F1" });
         set_accels_for_action ("win.open", { "<Control>o" });
         set_accels_for_action ("win.save", { "<Control>s" });
         set_accels_for_action ("win.save-as", { "<Control><Shift>s" });
@@ -49,7 +104,13 @@ public class Quill.Application : Gtk.Application {
         var win = active_window as MainWindow;
         if (win == null) {
             win = new MainWindow (this);
+            if (new_document_requested) {
+                win.start_new ();
+            }
+        } else if (new_document_requested) {
+            win.activate_action ("new", null);
         }
+        new_document_requested = false;
         win.present ();
     }
 

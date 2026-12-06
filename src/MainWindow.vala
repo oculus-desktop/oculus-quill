@@ -14,6 +14,10 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
     private Gtk.Button undo_button;
     private Gtk.Button redo_button;
     private Gtk.Button save_button;
+    private SimpleAction undo_action;
+    private SimpleAction redo_action;
+    private Gtk.Button zoom_percent;
+    private Menu recent_section;
     private SimpleAction save_action;
     private SimpleAction save_as_action;
     private SimpleAction export_action;
@@ -21,6 +25,9 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
     private bool busy_saving = false;
 
     /** Extensions the engine can write. Anything else (a legacy .doc, say) is saved under a new name. */
+    private const string[] OPENABLE = { "docx", "docm", "dotx", "dotm", "doc", "odt", "ott", "rtf", "md", "markdown", "txt", "html", "htm" };
+    private const string[] SAVE_FORMATS = { "docx", "odt", "rtf", "md", "txt", "html" };
+    private const string[] SAVE_FORMAT_NAMES = { "Word Document (.docx)", "OpenDocument Text (.odt)", "Rich Text (.rtf)", "Markdown (.md)", "Plain Text (.txt)", "HTML (.html)" };
     private const string[] WRITABLE = { "docx", "docm", "dotx", "dotm", "odt", "ott", "rtf", "md", "markdown", "txt", "html", "htm" };
 
     public MainWindow (Gtk.Application app) {
@@ -39,50 +46,48 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
 
         add_zoom_actions ();
 
-        var new_button = new Gtk.Button.from_icon_name ("document-new") {
-            tooltip_text = Granite.markup_accel_tooltip ({ "<Control>n" }, _("New Document")),
+        var new_button = new Gtk.Button.from_icon_name ("document-new-symbolic") {
+            tooltip_markup = Application.accel_tooltip ("win.new", _("New Document")),
             action_name = "win.new"
         };
-
-        var open_button = new Gtk.Button.from_icon_name ("document-open") {
-            tooltip_text = Granite.markup_accel_tooltip ({ "<Control>o" }, _("Open…"))
+        var open_button = new Gtk.Button.from_icon_name ("document-open-symbolic") {
+            tooltip_markup = Application.accel_tooltip ("win.open", _("Open…")),
+            action_name = "win.open"
         };
-        open_button.clicked.connect (on_open);
-
-        undo_button = new Gtk.Button.from_icon_name ("edit-undo-symbolic") {
-            tooltip_text = Granite.markup_accel_tooltip ({ "<Control>z" }, _("Undo")),
-            sensitive = false
-        };
-        undo_button.clicked.connect (() => document_view.undo ());
-        redo_button = new Gtk.Button.from_icon_name ("edit-redo-symbolic") {
-            tooltip_text = Granite.markup_accel_tooltip ({ "<Control><Shift>z" }, _("Redo")),
-            sensitive = false
-        };
-        redo_button.clicked.connect (() => document_view.redo ());
-        save_button = new Gtk.Button.from_icon_name ("document-save") {
-            tooltip_text = Granite.markup_accel_tooltip ({ "<Control>s" }, _("Save")),
+        save_button = new Gtk.Button.from_icon_name ("document-save-symbolic") {
+            tooltip_markup = Application.accel_tooltip ("win.save", _("Save")),
             action_name = "win.save"
         };
 
-        var menu = new Menu ();
-        menu.append (_("Save As…"), "win.save-as");
-        menu.append (_("Export as PDF…"), "win.export-pdf");
-        var app_section = new Menu ();
-        app_section.append (_("About Quill"), "win.about");
-        menu.append_section (null, app_section);
+        undo_button = new Gtk.Button.from_icon_name ("edit-undo-symbolic") {
+            tooltip_markup = Application.accel_tooltip ("win.undo", _("Undo")),
+            action_name = "win.undo"
+        };
+        redo_button = new Gtk.Button.from_icon_name ("edit-redo-symbolic") {
+            tooltip_markup = Application.accel_tooltip ("win.redo", _("Redo")),
+            action_name = "win.redo"
+        };
+        var history = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
+        history.add_css_class ("linked");
+        history.append (undo_button);
+        history.append (redo_button);
+
         var menu_button = new Gtk.MenuButton () {
-            icon_name = "open-menu",
-            menu_model = menu,
-            tooltip_text = _("Menu"),
+            icon_name = "open-menu-symbolic",
+            popover = build_menu (),
+            tooltip_text = _("Main Menu"),
             primary = true
         };
 
         var find_button = new Gtk.Button.from_icon_name ("edit-find-symbolic") {
-            tooltip_text = Granite.markup_accel_tooltip ({ "<Control>f" }, _("Find…"))
+            tooltip_markup = Application.accel_tooltip ("win.find", _("Find…")),
+            action_name = "win.find"
         };
-        find_button.clicked.connect (() => document_view.show_find ());
 
-        title_label = new Gtk.Label (_("Quill"));
+        title_label = new Gtk.Label (_("Quill")) {
+            ellipsize = Pango.EllipsizeMode.END,
+            single_line_mode = true
+        };
         title_label.add_css_class ("title");
 
         var header = new Gtk.HeaderBar () {
@@ -92,8 +97,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         header.pack_start (new_button);
         header.pack_start (open_button);
         header.pack_start (save_button);
-        header.pack_start (undo_button);
-        header.pack_start (redo_button);
+        header.pack_start (history);
         header.pack_end (menu_button);
         header.pack_end (find_button);
         set_titlebar (header);
@@ -110,7 +114,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         welcome_new.clicked.connect (on_new);
         var welcome_open = welcome.append_button (
             new ThemedIcon ("document-open"),
-            _("Open a Document"),
+            _("Open a Document…"),
             _("Choose a file from your computer")
         );
         welcome_open.clicked.connect (on_open);
@@ -184,6 +188,51 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         open.activate.connect (on_open);
         add_action (open);
 
+        var open_recent = new SimpleAction ("open-recent", VariantType.STRING);
+        open_recent.activate.connect ((parameter) => open_file (File.new_for_uri (parameter.get_string ())));
+        add_action (open_recent);
+
+        // Undo and Redo belong to the document, unless a text field (the find bar) has focus.
+        undo_action = new SimpleAction ("undo", null);
+        undo_action.activate.connect (() => {
+            if (!forward_to_editable ("text.undo")) document_view.undo ();
+        });
+        add_action (undo_action);
+        redo_action = new SimpleAction ("redo", null);
+        redo_action.activate.connect (() => {
+            if (!forward_to_editable ("text.redo")) document_view.redo ();
+        });
+        add_action (redo_action);
+        undo_action.set_enabled (false);
+        redo_action.set_enabled (false);
+
+        var find = new SimpleAction ("find", null);
+        find.activate.connect (() => document_view.show_find ());
+        add_action (find);
+        var find_next = new SimpleAction ("find-next", null);
+        find_next.activate.connect (() => document_view.find_next (true));
+        add_action (find_next);
+        var find_previous = new SimpleAction ("find-previous", null);
+        find_previous.activate.connect (() => document_view.find_next (false));
+        add_action (find_previous);
+
+        var bold = new SimpleAction ("bold", null);
+        bold.activate.connect (() => { if (!in_editable ()) document_view.toggle_bold (); });
+        add_action (bold);
+        var italic = new SimpleAction ("italic", null);
+        italic.activate.connect (() => { if (!in_editable ()) document_view.toggle_italic (); });
+        add_action (italic);
+        var underline = new SimpleAction ("underline", null);
+        underline.activate.connect (() => { if (!in_editable ()) document_view.toggle_underline (); });
+        add_action (underline);
+
+        var preferences = new SimpleAction ("preferences", null);
+        preferences.activate.connect (show_preferences);
+        add_action (preferences);
+        var shortcuts = new SimpleAction ("shortcuts", null);
+        shortcuts.activate.connect (show_shortcuts);
+        add_action (shortcuts);
+
         var new_action = new SimpleAction ("new", null);
         new_action.activate.connect (on_new);
         add_action (new_action);
@@ -204,6 +253,122 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         zoom_out.set_enabled (false);
         zoom_reset.set_enabled (false);
         zoom_fit.set_enabled (false);
+    }
+
+    private string display_name () {
+        return document_name != "" ? document_name : _("Untitled Document");
+    }
+
+    private bool in_editable () {
+        return focus_widget is Gtk.Editable;
+    }
+
+    /** Hands a text-field command to the focused entry; false if no entry has focus. */
+    private bool forward_to_editable (string action) {
+        if (!in_editable ()) {
+            return false;
+        }
+        focus_widget.activate_action (action, null);
+        return true;
+    }
+
+    private Gtk.Popover build_menu () {
+        var menu = new Menu ();
+
+        // Zoom is a row of linked buttons, built below and slotted in by id.
+        var zoom_section = new Menu ();
+        var zoom_item = new MenuItem (null, null);
+        zoom_item.set_attribute ("custom", "s", "zoom");
+        zoom_section.append_item (zoom_item);
+        menu.append_section (null, zoom_section);
+
+        var file_section = new Menu ();
+        file_section.append (_("Save As…"), "win.save-as");
+        file_section.append (_("Export to PDF…"), "win.export-pdf");
+        recent_section = new Menu ();
+        file_section.append_submenu (_("Open Recent"), recent_section);
+        menu.append_section (null, file_section);
+
+        var app_section = new Menu ();
+        app_section.append (_("Preferences"), "win.preferences");
+        app_section.append (_("Keyboard Shortcuts"), "win.shortcuts");
+        app_section.append (_("About Quill"), "win.about");
+        menu.append_section (null, app_section);
+
+        var zoom_out = new Gtk.Button.from_icon_name ("zoom-out-symbolic") {
+            action_name = "win.zoom-out",
+            tooltip_markup = Application.accel_tooltip ("win.zoom-out", _("Zoom Out"))
+        };
+        zoom_percent = new Gtk.Button.with_label ("100%") {
+            action_name = "win.zoom-reset",
+            tooltip_markup = Application.accel_tooltip ("win.zoom-reset", _("Reset Zoom"))
+        };
+        zoom_percent.add_css_class (Granite.CssClass.NUMERIC);
+        var zoom_in = new Gtk.Button.from_icon_name ("zoom-in-symbolic") {
+            action_name = "win.zoom-in",
+            tooltip_markup = Application.accel_tooltip ("win.zoom-in", _("Zoom In"))
+        };
+        var fit_width = new Gtk.Button.from_icon_name ("zoom-fit-best-symbolic") {
+            action_name = "win.zoom-fit-width",
+            tooltip_text = _("Fit Page Width")
+        };
+        zoom_out.update_property (Gtk.AccessibleProperty.LABEL, _("Zoom Out"), -1);
+        zoom_in.update_property (Gtk.AccessibleProperty.LABEL, _("Zoom In"), -1);
+        fit_width.update_property (Gtk.AccessibleProperty.LABEL, _("Fit Page Width"), -1);
+
+        var zoom_box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0) {
+            homogeneous = false,
+            margin_start = 12,
+            margin_end = 12,
+            margin_top = 6,
+            margin_bottom = 6
+        };
+        zoom_box.add_css_class ("linked");
+        zoom_percent.hexpand = true;
+        zoom_box.append (zoom_out);
+        zoom_box.append (zoom_percent);
+        zoom_box.append (zoom_in);
+        zoom_box.append (fit_width);
+
+        var popover = new Gtk.PopoverMenu.from_model (menu);
+        popover.add_child (zoom_box, "zoom");
+        popover.notify["visible"].connect (() => {
+            if (popover.visible) {
+                refresh_recent ();
+            }
+        });
+        document_view.state_changed.connect (() => {
+            zoom_percent.label = "%d%%".printf ((int) Math.round (document_view.zoom * 100));
+        });
+        return popover;
+    }
+
+    /** The newest few documents Quill opened or saved, from the desktop's recent files. */
+    private void refresh_recent () {
+        recent_section.remove_all ();
+        var manager = Gtk.RecentManager.get_default ();
+        var items = manager.get_items ();
+        items.sort ((a, b) => b.get_modified ().compare (a.get_modified ()));
+        var shown = 0;
+        foreach (var item in items) {
+            if (!item.has_application (Environment.get_application_name () ?? "Quill") || !item.exists ()) {
+                continue;
+            }
+            var menu_item = new MenuItem (item.get_display_name (), null);
+            menu_item.set_action_and_target_value ("win.open-recent", new Variant.string (item.get_uri ()));
+            recent_section.append_item (menu_item);
+            if (++shown >= 6) {
+                break;
+            }
+        }
+        if (shown == 0) {
+            var none = new MenuItem (_("No Recent Documents"), "win.none");
+            recent_section.append_item (none);
+        }
+    }
+
+    private void remember (string path) {
+        Gtk.RecentManager.get_default ().add_item (File.new_for_path (path).get_uri ());
     }
 
     /** One document per window: a window that already has one opens the new document in another. */
@@ -235,6 +400,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
                 message ("New document failed: %s", error);
                 return;
             }
+            apply_open_zoom ();
             document_name = _("Untitled Document");
             update_title ();
         });
@@ -242,17 +408,21 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
 
     private void on_open () {
         var filter = new Gtk.FileFilter () { name = _("Documents") };
-        filter.add_suffix ("docx");
-        filter.add_suffix ("odt");
-        filter.add_suffix ("rtf");
-        filter.add_suffix ("md");
-        filter.add_suffix ("txt");
-        filter.add_suffix ("html");
+        foreach (var extension in OPENABLE) {
+            filter.add_suffix (extension);
+        }
+        var all = new Gtk.FileFilter () { name = _("All Files") };
+        all.add_pattern ("*");
 
         var filters = new ListStore (typeof (Gtk.FileFilter));
         filters.append (filter);
+        filters.append (all);
 
-        var dialog = new Gtk.FileDialog () { filters = filters };
+        var dialog = new Gtk.FileDialog () {
+            title = _("Open a Document"),
+            filters = filters,
+            default_filter = filter
+        };
         dialog.open.begin (this, null, (obj, res) => {
             try {
                 open_file (dialog.open.end (res));
@@ -274,7 +444,8 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             return;
         }
         if (has_unsaved_changes ()) {
-            var choice = yield ask_unsaved (_("Save changes before opening another document?"));
+            var choice = yield ask_unsaved (
+                _("Save changes to “%s” before opening another document?").printf (display_name ()), _("Discard"));
             if (choice == UnsavedChoice.CANCEL || (choice == UnsavedChoice.SAVE && !(yield save ()))) {
                 return;
             }
@@ -311,7 +482,9 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
                 return;
             }
 
+            apply_open_zoom ();
             document_name = name;
+            remember (path);
             update_title ();
             stack.visible_child_name = "document";
         });
@@ -319,11 +492,11 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
 
     private void on_edit_state_changed () {
         var state = document_view.edit_state;
-        undo_button.sensitive = state != null && state.can_undo;
-        redo_button.sensitive = state != null && state.can_redo;
-        undo_button.tooltip_markup = Granite.markup_accel_tooltip ({ "<Control>z" },
+        undo_action.set_enabled (state != null && state.can_undo);
+        redo_action.set_enabled (state != null && state.can_redo);
+        undo_button.tooltip_markup = Application.accel_tooltip ("win.undo",
             state != null && state.undo_label != null ? _("Undo %s").printf (state.undo_label) : _("Undo"));
-        redo_button.tooltip_markup = Granite.markup_accel_tooltip ({ "<Control><Shift>z" },
+        redo_button.tooltip_markup = Application.accel_tooltip ("win.redo",
             state != null && state.redo_label != null ? _("Redo %s").printf (state.redo_label) : _("Redo"));
         save_action.set_enabled (state != null);
         save_as_action.set_enabled (state != null);
@@ -331,7 +504,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         update_title ();
     }
 
-    // A bullet before the name marks changes that are not saved. Saving arrives with milestone 5.
+    // A bullet before the name marks changes that are not saved; the label also says so to screen readers.
     private void update_title () {
         if (document_name == "") {
             return;
@@ -340,6 +513,100 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         var text = state != null && state.dirty ? "• " + document_name : document_name;
         title_label.label = text;
         title = text;
+        title_label.update_property (Gtk.AccessibleProperty.DESCRIPTION,
+            state != null && state.dirty ? _("Unsaved changes") : "", -1);
+    }
+
+    private void show_preferences () {
+        var dialog = new Adw.PreferencesDialog ();
+        var page = new Adw.PreferencesPage ();
+
+        var saving = new Adw.PreferencesGroup () { title = _("Saving") };
+        var formats = new Gtk.StringList (null);
+        foreach (var name in SAVE_FORMAT_NAMES) {
+            formats.append (_(name));
+        }
+        var format_row = new Adw.ComboRow () {
+            title = _("Default File Format"),
+            subtitle = _("Used for new documents, and when a name has no extension"),
+            model = formats
+        };
+        var current = default_format ();
+        for (uint i = 0; i < SAVE_FORMATS.length; i++) {
+            if (SAVE_FORMATS[i] == current) {
+                format_row.selected = i;
+            }
+        }
+        format_row.notify["selected"].connect (() => {
+            Application.settings.set_string ("default-format", SAVE_FORMATS[format_row.selected]);
+        });
+        saving.add (format_row);
+        page.add (saving);
+
+        var view = new Adw.PreferencesGroup () { title = _("View") };
+        var zooms = new Gtk.StringList (null);
+        zooms.append (_("Actual Size"));
+        zooms.append (_("Fit Page Width"));
+        var zoom_row = new Adw.ComboRow () {
+            title = _("Zoom When Opening"),
+            model = zooms,
+            selected = Application.settings.get_string ("open-zoom") == "fit-width" ? 1 : 0
+        };
+        zoom_row.notify["selected"].connect (() => {
+            Application.settings.set_string ("open-zoom", zoom_row.selected == 1 ? "fit-width" : "actual");
+        });
+        view.add (zoom_row);
+        page.add (view);
+
+        dialog.add (page);
+        dialog.present (this);
+    }
+
+    private void show_shortcuts () {
+        var dialog = new Adw.ShortcutsDialog ();
+
+        var file = new Adw.ShortcutsSection (_("Documents"));
+        file.add (new Adw.ShortcutsItem.from_action (_("New Document"), "win.new"));
+        file.add (new Adw.ShortcutsItem.from_action (_("Open…"), "win.open"));
+        file.add (new Adw.ShortcutsItem.from_action (_("Save"), "win.save"));
+        file.add (new Adw.ShortcutsItem.from_action (_("Save As…"), "win.save-as"));
+        file.add (new Adw.ShortcutsItem.from_action (_("Quit"), "app.quit"));
+        dialog.add (file);
+
+        var editing = new Adw.ShortcutsSection (_("Editing"));
+        editing.add (new Adw.ShortcutsItem.from_action (_("Undo"), "win.undo"));
+        editing.add (new Adw.ShortcutsItem.from_action (_("Redo"), "win.redo"));
+        editing.add (new Adw.ShortcutsItem (_("Cut"), "<Control>x"));
+        editing.add (new Adw.ShortcutsItem (_("Copy"), "<Control>c"));
+        editing.add (new Adw.ShortcutsItem (_("Paste"), "<Control>v"));
+        editing.add (new Adw.ShortcutsItem (_("Select All"), "<Control>a"));
+        editing.add (new Adw.ShortcutsItem.from_action (_("Bold"), "win.bold"));
+        editing.add (new Adw.ShortcutsItem.from_action (_("Italic"), "win.italic"));
+        editing.add (new Adw.ShortcutsItem.from_action (_("Underline"), "win.underline"));
+        dialog.add (editing);
+
+        var navigation = new Adw.ShortcutsSection (_("Find and View"));
+        navigation.add (new Adw.ShortcutsItem.from_action (_("Find…"), "win.find"));
+        navigation.add (new Adw.ShortcutsItem.from_action (_("Find Next"), "win.find-next"));
+        navigation.add (new Adw.ShortcutsItem.from_action (_("Find Previous"), "win.find-previous"));
+        navigation.add (new Adw.ShortcutsItem.from_action (_("Zoom In"), "win.zoom-in"));
+        navigation.add (new Adw.ShortcutsItem.from_action (_("Zoom Out"), "win.zoom-out"));
+        navigation.add (new Adw.ShortcutsItem.from_action (_("Reset Zoom"), "win.zoom-reset"));
+        navigation.add (new Adw.ShortcutsItem (_("Move Focus out of the Document"), "<Control>Tab"));
+        dialog.add (navigation);
+
+        var general = new Adw.ShortcutsSection (_("General"));
+        general.add (new Adw.ShortcutsItem.from_action (_("Preferences"), "win.preferences"));
+        general.add (new Adw.ShortcutsItem.from_action (_("Keyboard Shortcuts"), "win.shortcuts"));
+        dialog.add (general);
+
+        dialog.present (this);
+    }
+
+    private void apply_open_zoom () {
+        if (Application.settings.get_string ("open-zoom") == "fit-width") {
+            document_view.zoom_fit_width ();
+        }
     }
 
     private void show_about () {
@@ -384,23 +651,45 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         return state != null && state.dirty;
     }
 
-    private async UnsavedChoice ask_unsaved (string message) {
-        var dialog = new Gtk.AlertDialog ("%s", message);
-        dialog.detail = _("If you don’t save, your changes will be lost.");
-        dialog.buttons = { _("Cancel"), _("Discard Changes"), _("Save") };
-        dialog.cancel_button = 0;
-        dialog.default_button = 2;
-        try {
-            var index = yield dialog.choose (this, null);
-            return (UnsavedChoice) index;
-        } catch (Error e) {
-            return UnsavedChoice.CANCEL;
-        }
+    /** Asks what to do with unsaved changes. `discard` names the button that drops them. */
+    private async UnsavedChoice ask_unsaved (string primary, string discard) {
+        var dialog = new Granite.MessageDialog.with_image_from_icon_name (
+            primary,
+            _("If you don’t save, your changes will be permanently lost."),
+            "dialog-question",
+            Gtk.ButtonsType.NONE
+        ) {
+            transient_for = this,
+            modal = true
+        };
+        dialog.add_button (_("Cancel"), Gtk.ResponseType.CANCEL);
+        var discard_button = dialog.add_button (discard, Gtk.ResponseType.REJECT);
+        discard_button.add_css_class (Granite.CssClass.DESTRUCTIVE);
+        var save_button = dialog.add_button (_("Save"), Gtk.ResponseType.ACCEPT);
+        save_button.add_css_class (Granite.CssClass.SUGGESTED);
+        dialog.set_default_response (Gtk.ResponseType.ACCEPT);
+
+        var choice = UnsavedChoice.CANCEL;
+        var answered = false;
+        SourceFunc resume = ask_unsaved.callback;
+        dialog.response.connect ((response) => {
+            if (answered) {
+                return;
+            }
+            answered = true;
+            choice = response == Gtk.ResponseType.ACCEPT ? UnsavedChoice.SAVE
+                : response == Gtk.ResponseType.REJECT ? UnsavedChoice.DISCARD : UnsavedChoice.CANCEL;
+            Idle.add ((owned) resume);
+        });
+        dialog.present ();
+        yield;
+        dialog.destroy ();
+        return choice;
     }
 
     private async void confirm_close () {
-        var name = document_name != "" ? document_name : _("this document");
-        var choice = yield ask_unsaved (_("Save changes to “%s” before closing?").printf (name));
+        var choice = yield ask_unsaved (
+            _("Save changes to “%s” before closing?").printf (display_name ()), _("Close Without Saving"));
         if (choice == UnsavedChoice.CANCEL || (choice == UnsavedChoice.SAVE && !(yield save ()))) {
             return;
         }
@@ -446,11 +735,21 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         if (document_view.edit_state == null || busy_saving) {
             return false;
         }
-        var path = yield choose_file (_("Save As"), suggested_name ("docx"), true);
+        var path = yield choose_file (_("Save As"), suggested_name (default_format ()), true);
         if (path == null) {
             return false;
         }
         return yield save_as_path (path);
+    }
+
+    private string default_format () {
+        var format = Application.settings.get_string ("default-format");
+        foreach (var known in SAVE_FORMATS) {
+            if (known == format) {
+                return format;
+            }
+        }
+        return "docx";
     }
 
     public async bool save_as_path (string path) {
@@ -462,6 +761,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             return false;
         }
         document_name = Path.get_basename (path);
+        remember (path);
         update_title ();
         return true;
     }
@@ -484,7 +784,13 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             message ("Export failed: %s", result.error ?? "unknown error");
             return false;
         }
-        toast_overlay.add_toast (new Adw.Toast (_("Exported “%s”").printf (Path.get_basename (path))));
+        var exported = new Adw.Toast (_("Exported “%s”").printf (Path.get_basename (path))) {
+            button_label = _("Show in Files")
+        };
+        exported.button_clicked.connect (() => {
+            new Gtk.FileLauncher (File.new_for_path (path)).open_containing_folder.begin (this, null);
+        });
+        toast_overlay.add_toast (exported);
         return true;
     }
 
@@ -500,6 +806,19 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             title = title,
             initial_name = initial_name
         };
+        var filters = new ListStore (typeof (Gtk.FileFilter));
+        if (document_formats) {
+            for (int i = 0; i < SAVE_FORMATS.length; i++) {
+                var filter = new Gtk.FileFilter () { name = _(SAVE_FORMAT_NAMES[i]) };
+                filter.add_suffix (SAVE_FORMATS[i]);
+                filters.append (filter);
+            }
+        } else {
+            var filter = new Gtk.FileFilter () { name = _("PDF Document (.pdf)") };
+            filter.add_suffix ("pdf");
+            filters.append (filter);
+        }
+        dialog.filters = filters;
         var state = document_view.edit_state;
         if (state != null && state.path != null) {
             dialog.initial_folder = File.new_for_path (state.path).get_parent ();
@@ -512,7 +831,8 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             }
             // A name with no extension the engine understands would not say what format to write.
             if (document_formats && !is_writable_path (path)) {
-                path += ".docx";
+                path += "." + default_format ();
+                toast_overlay.add_toast (new Adw.Toast (_("Saving as “%s”").printf (Path.get_basename (path))));
             } else if (!document_formats && !path.down ().has_suffix (".pdf")) {
                 path += ".pdf";
             }
@@ -526,12 +846,42 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
     }
 
     private void show_save_error (string name, string? detail) {
-        toast_overlay.add_toast (new Adw.Toast (_("Couldn’t save “%s”").printf (name)));
+        var dialog = new Granite.MessageDialog.with_image_from_icon_name (
+            _("Couldn’t save “%s”").printf (name),
+            _("Your changes are still in the document. Try saving under another name or in another folder."),
+            "dialog-error",
+            Gtk.ButtonsType.NONE
+        ) {
+            transient_for = this,
+            modal = true
+        };
+        dialog.show_error_details (detail ?? _("Unknown error"));
+        dialog.add_button (_("Close"), Gtk.ResponseType.CLOSE);
+        var save_as_button = dialog.add_button (_("Save As…"), Gtk.ResponseType.ACCEPT);
+        save_as_button.add_css_class (Granite.CssClass.SUGGESTED);
+        dialog.response.connect ((response) => {
+            dialog.destroy ();
+            if (response == Gtk.ResponseType.ACCEPT) {
+                save_as.begin ();
+            }
+        });
+        dialog.present ();
         message ("Save failed: %s", detail ?? "unknown error");
     }
 
     private void show_open_error (string name, string detail) {
-        toast_overlay.add_toast (new Adw.Toast (_("Couldn’t open “%s”").printf (name)));
+        var dialog = new Granite.MessageDialog.with_image_from_icon_name (
+            _("Couldn’t open “%s”").printf (name),
+            _("The file may be damaged, or in a format Quill can’t read."),
+            "dialog-error",
+            Gtk.ButtonsType.CLOSE
+        ) {
+            transient_for = this,
+            modal = true
+        };
+        dialog.show_error_details (detail);
+        dialog.response.connect (() => dialog.destroy ());
+        dialog.present ();
         // A file that cannot be read is a user-level condition, not a program fault.
         message ("Open failed: %s", detail);
     }

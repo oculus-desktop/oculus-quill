@@ -230,7 +230,7 @@ void test_editing () {
     // --- formatting ----------------------------------------------------------------------------
     // (The sample's first paragraph is a bold heading, so the toggle turns bold off here.)
     var was_bold = view.edit_state.bold;
-    assert (view.press_key (Gdk.Key.b, Gdk.ModifierType.CONTROL_MASK));
+    win.activate_action ("bold", null);
     assert (wait_until (() => view.edit_state.bold != was_bold));
     var now_bold = view.edit_state.bold;
     assert (wait_until (() => view.page_at (0).texture_revision == view.edit_state.revision));
@@ -240,10 +240,10 @@ void test_editing () {
     screenshot (win, "11-selected-bold.png");
 
     // --- undo / redo, from keys and from the header buttons' methods ---------------------------
-    view.press_key (Gdk.Key.z, Gdk.ModifierType.CONTROL_MASK);
+    win.activate_action ("undo", null);
     assert (wait_until (() => view.edit_state.bold == was_bold));
     assert (view.edit_state.can_redo);
-    view.press_key (Gdk.Key.z, Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK);
+    win.activate_action ("redo", null);
     assert (wait_until (() => view.edit_state.bold == now_bold));
 
     // Undo everything. The engine keeps "edited" until a save, so the bullet stays (milestone 5).
