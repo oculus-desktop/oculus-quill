@@ -517,3 +517,53 @@ fn insert_commands_link_table_picture_symbol_bookmark_and_page_parts() {
     s.ok("table.deleteTable", json!({}));
     assert_eq!(s.state()["in_table"], json!(false));
 }
+
+#[test]
+#[ignore = "prints engine output for reference"]
+fn print_layout_shapes() {
+    let s = Session::sample();
+    eprintln!("SECTION {}", s.ok("layout.section", json!({})));
+    eprintln!("TARGETS {}", s.ok("link.targets", json!({"name": ""})).to_string().chars().take(600).collect::<String>());
+    eprintln!("WORDS {}", s.ok("review.wordCount", json!({})));
+    eprintln!("VIEW {}", s.ok("view.state", json!({})).to_string().chars().take(500).collect::<String>());
+    for (c, p) in [
+        ("layout.margins", json!({"preset": "narrow"})),
+        ("layout.margins", json!({"top": 36, "bottom": 36, "left": 54, "right": 54})),
+        ("layout.size", json!({"name": "A4"})),
+        ("layout.orientation", json!({"value": "landscape"})),
+        ("layout.columns", json!({"count": 2})),
+        ("layout.columns", json!({"count": 2, "space": 18, "separator": true})),
+        ("view.marks", json!({})),
+        ("view.marks", json!({"value": false})),
+    ] {
+        eprintln!("RUN {c} {p} -> {:?}", s.run(c, p.clone()).map(|v| v.to_string().chars().take(200).collect::<String>()));
+    }
+    eprintln!("SECTION AFTER {}", s.ok("layout.section", json!({})));
+}
+
+#[test]
+fn page_setup_navigation_and_word_count_commands() {
+    let s = Session::sample();
+    let sec = s.ok("layout.section", json!({}));
+    assert_eq!(sec["pageW"], 612.0);
+    assert_eq!(sec["columns"]["count"], 1);
+    s.ok("layout.size", json!({"name": "A4"}));
+    s.ok("layout.orientation", json!({"value": "landscape"}));
+    s.ok("layout.margins", json!({"top": 54, "bottom": 54, "left": 36, "right": 36}));
+    s.ok("layout.columns", json!({"count": 2, "space": 18, "separator": true}));
+    let sec = s.ok("layout.section", json!({}));
+    assert_eq!(sec["landscape"], true);
+    assert_eq!(sec["columns"]["count"], 2);
+    assert_eq!(sec["marginLeft"], 36.0);
+    assert!(sec["pageW"].as_f64().unwrap() > sec["pageH"].as_f64().unwrap());
+    let t = s.ok("link.targets", json!({"name": ""}));
+    assert_eq!(t["headings"].as_array().unwrap().len(), 5);
+    assert_eq!(t["headings"][0]["text"], "Section 1");
+    let w = s.ok("review.wordCount", json!({}));
+    assert!(w["words"].as_u64().unwrap() > 1000);
+    assert_eq!(s.ok("view.marks", json!({"value": true}))["value"], true);
+    let last = t["headings"][4]["block"].as_u64().unwrap();
+    s.ok("quill.gotoBlock", json!({ "block": last }));
+    let st = s.state();
+    assert_eq!(st["paragraph"]["style"], "Heading1", "caret should be in the last heading: {st}");
+}

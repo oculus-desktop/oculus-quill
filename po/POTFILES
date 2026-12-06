@@ -2,6 +2,8 @@ src/Application.vala
 src/MainWindow.vala
 src/Widgets/DocumentView.vala
 src/Widgets/FormatBar.vala
+src/Widgets/PageDialogs.vala
+src/Widgets/NavigationPane.vala
 src/Widgets/InsertDialogs.vala
 data/com.oculusdesktop.quill.desktop.in
 data/com.oculusdesktop.quill.metainfo.xml.in

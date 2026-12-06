@@ -288,6 +288,23 @@ pub unsafe extern "C" fn qe_session_run(session: *mut QeSession, command: *const
         }
     };
 
+    // Quill's own command: move the caret to a top-level body block (a heading from `link.targets`).
+    // `edit.goto` counts every paragraph, table cells included, so the block index is translated.
+    let goto_block = (command == "quill.gotoBlock").then(|| params.get("block").and_then(Value::as_u64)).flatten();
+    let (command, params) = match goto_block {
+        Some(block) => {
+            let n = q
+                .session
+                .doc
+                .para_paths(wordcraft_engine::doc::StoryRef::Body)
+                .iter()
+                .position(|p| p.0.len() == 1 && p.0[0] as u64 == block)
+                .map_or(1, |i| i + 1);
+            ("edit.goto", json!({ "paragraph": n }))
+        }
+        None => (command, params),
+    };
+
     match catch_unwind(AssertUnwindSafe(|| q.session.run(command, &params))) {
         Ok(Ok(value)) => {
             q.result = CString::new(value.to_string()).ok();

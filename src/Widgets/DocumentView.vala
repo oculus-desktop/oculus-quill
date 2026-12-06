@@ -1050,6 +1050,10 @@ public class Quill.DocumentView : Gtk.Box {
     }
 
     /** Jumps to a page (1-based). */
+    public void grab_focus_canvas () {
+        scrolled.grab_focus ();
+    }
+
     public void go_to_page (int page) {
         run.begin ("edit.goto", "{\"page\":%d}".printf (page));
     }

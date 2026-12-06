@@ -6,6 +6,8 @@
 public class Quill.MainWindow : Gtk.ApplicationWindow {
     private Engine.Session session;
     public DocumentView document_view { get; private set; }
+    private NavigationPane navigation_pane;
+    private Adw.OverlaySplitView split_view;
     private Gtk.Stack stack;
     private Adw.ToastOverlay toast_overlay;
     private Gtk.Label title_label;
@@ -150,8 +152,22 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         });
         stack.add_controller (file_drop);
 
+        navigation_pane = new NavigationPane (document_view);
+        split_view = new Adw.OverlaySplitView () {
+            content = stack,
+            sidebar = navigation_pane,
+            show_sidebar = false,
+            sidebar_width_fraction = 0.25,
+            min_sidebar_width = 200,
+            max_sidebar_width = 360
+        };
+        split_view.notify["show-sidebar"].connect (() => {
+            if (split_view.show_sidebar) {
+                navigation_pane.refresh_now ();
+            }
+        });
         toast_overlay = new Adw.ToastOverlay () {
-            child = stack
+            child = split_view
         };
         child = toast_overlay;
 
@@ -270,6 +286,24 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         var replace = new SimpleAction ("replace", null);
         replace.activate.connect (() => document_view.show_find (true));
         add_action (replace);
+        var page_setup = new SimpleAction ("page-setup", null);
+        page_setup.activate.connect (() => PageDialogs.page_setup.begin (document_view, this));
+        add_action (page_setup);
+        var word_count = new SimpleAction ("word-count", null);
+        word_count.activate.connect (() => PageDialogs.word_count.begin (document_view, this));
+        add_action (word_count);
+        var navigation = new SimpleAction.stateful ("navigation", null, new Variant.boolean (false));
+        navigation.change_state.connect ((value) => {
+            split_view.show_sidebar = value.get_boolean ();
+            navigation.set_state (value);
+        });
+        add_action (navigation);
+        var marks = new SimpleAction.stateful ("paragraph-marks", null, new Variant.boolean (false));
+        marks.change_state.connect ((value) => {
+            marks.set_state (value);
+            document_view.run.begin ("view.marks", "{\"value\":%s}".printf (value.get_boolean () ? "true" : "false"), false);
+        });
+        add_action (marks);
         var goto_page = new SimpleAction ("goto-page", null);
         goto_page.activate.connect (show_goto_page);
         add_action (goto_page);
@@ -359,6 +393,13 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         zoom_item.set_attribute ("custom", "s", "zoom");
         zoom_section.append_item (zoom_item);
         menu.append_section (null, zoom_section);
+
+        var view_section = new Menu ();
+        view_section.append (_("Navigation Pane"), "win.navigation");
+        view_section.append (_("Show Paragraph Marks"), "win.paragraph-marks");
+        view_section.append (_("Page Setup…"), "win.page-setup");
+        view_section.append (_("Word Count"), "win.word-count");
+        menu.append_section (null, view_section);
 
         var file_section = new Menu ();
         file_section.append (_("Save As…"), "win.save-as");
@@ -707,6 +748,8 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         navigation.add (new Adw.ShortcutsItem.from_action (_("Find and Replace"), "win.replace"));
         navigation.add (new Adw.ShortcutsItem.from_action (_("Insert Link…"), "win.insert-link"));
         navigation.add (new Adw.ShortcutsItem.from_action (_("Go to Page…"), "win.goto-page"));
+        navigation.add (new Adw.ShortcutsItem.from_action (_("Navigation Pane"), "win.navigation"));
+        navigation.add (new Adw.ShortcutsItem.from_action (_("Word Count"), "win.word-count"));
         navigation.add (new Adw.ShortcutsItem.from_action (_("Find Next"), "win.find-next"));
         navigation.add (new Adw.ShortcutsItem.from_action (_("Find Previous"), "win.find-previous"));
         navigation.add (new Adw.ShortcutsItem.from_action (_("Zoom In"), "win.zoom-in"));
