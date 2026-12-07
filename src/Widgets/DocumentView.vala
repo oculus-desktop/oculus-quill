@@ -1321,6 +1321,21 @@ public class Quill.DocumentView : Gtk.Box {
         pages_box.add_controller (drop);
     }
 
+    private async void nudge_object (uint keyval, double dx, double dy) {
+        var result = yield run ("arrange.nudge", "{\"dx\":%g,\"dy\":%g}".printf (dx, dy), false);
+        if (result.ok) {
+            return;
+        }
+        string command;
+        switch (keyval) {
+            case Gdk.Key.Left: case Gdk.Key.KP_Left: command = "caret.left"; break;
+            case Gdk.Key.Right: case Gdk.Key.KP_Right: command = "caret.right"; break;
+            case Gdk.Key.Up: case Gdk.Key.KP_Up: command = "caret.up"; break;
+            default: command = "caret.down"; break;
+        }
+        yield run (command);
+    }
+
     private bool on_key_pressed (uint keyval, uint keycode, Gdk.ModifierType state) {
         if (edit_state == null) {
             return false;
@@ -1360,6 +1375,24 @@ public class Quill.DocumentView : Gtk.Box {
                     return true;
                 default:
                     break;
+            }
+        }
+
+        // Arrow keys nudge a selected floating object (Ctrl: one point at a time); an inline
+        // object, which can't be nudged, moves the caret as usual.
+        if (edit_state.object_selected && !shift && !alt) {
+            double dx = 0, dy = 0;
+            var step = ctrl ? 1.0 : 6.0;
+            switch (keyval) {
+                case Gdk.Key.Left: case Gdk.Key.KP_Left: dx = -step; break;
+                case Gdk.Key.Right: case Gdk.Key.KP_Right: dx = step; break;
+                case Gdk.Key.Up: case Gdk.Key.KP_Up: dy = -step; break;
+                case Gdk.Key.Down: case Gdk.Key.KP_Down: dy = step; break;
+                default: break;
+            }
+            if (dx != 0 || dy != 0) {
+                nudge_object.begin (keyval, dx, dy);
+                return true;
             }
         }
 
@@ -1822,6 +1855,11 @@ public class Quill.DocumentView : Gtk.Box {
         edit.append (_("Paste"), "ctx.paste");
         edit.append (_("Paste as Plain Text"), "ctx.paste-text");
         menu.append_section (null, edit);
+        if (edit_state.object_selected) {
+            var object_section = new Menu ();
+            object_section.append (_("Format Object…"), "win.format-object");
+            menu.append_section (null, object_section);
+        }
         var more = new Menu ();
         more.append (_("Select All"), "ctx.select-all");
         more.append (_("New Comment"), "win.new-comment");

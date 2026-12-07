@@ -409,6 +409,16 @@ void test_saving () {
     DirUtils.remove (dir); // best effort: leaves files; the temp dir is per-run
 }
 
+void yield_run (DocumentView view, string command, string params) {
+    bool done = false;
+    view.run.begin (command, params, false, (obj, res) => {
+        var result = view.run.end (res);
+        assert (result.ok);
+        done = true;
+    });
+    assert (wait_until (() => done));
+}
+
 void test_object_selection () {
     var app = shared_app ();
     var win = new MainWindow (app);
@@ -439,6 +449,20 @@ void test_object_selection () {
     // Moving it through the engine changes its bounds.
     view.run.begin ("arrange.bounds", "{\"page\":0,\"x\":300,\"y\":300,\"width\":60,\"height\":40}");
     assert (wait_until (() => view.edit_state.object_selected && view.edit_state.object_rect.w < 70));
+
+    // Format Object is available for it: floating, nudged, rotated and described.
+    assert (win.lookup_action ("format-object").enabled);
+    yield_run (view, "arrange.wrap", "{\"wrap\":\"square\"}");
+    var before = view.edit_state.object_rect;
+    yield_run (view, "arrange.nudge", "{\"dx\":30,\"dy\":0}");
+    assert (wait_until (() => Math.fabs (view.edit_state.object_rect.x - (before.x + 30)) < 1.0));
+    ObjectDialogs.apply_format.begin (view, true, 90, false, false, false, "square", true,
+                                      "A blue rectangle", "Rectangle", false);
+    assert (wait_until (() => view.edit_state.object_selected
+                              && Math.fabs (view.edit_state.object_rect.w - before.w) > 5.0));
+    view.click_page_at (0, 500, 600);
+    assert (wait_until (() => !view.edit_state.object_selected));
+    assert (!win.lookup_action ("format-object").enabled);
     win.force_close ();
 }
 
