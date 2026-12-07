@@ -9,15 +9,19 @@
   <name>Quill</name>
   <summary>Write and edit documents</summary>
   <description>
-    <p>Quill is a word processor for Oculus Desktop. Open a document, edit it, and save it again.</p>
+    <p>Quill is a word processor for Oculus Desktop. Open a document, write, format and lay it out, and save it again.</p>
     <ul>
       <li>Opens and saves DOCX, ODT, RTF, HTML, Markdown and plain text, and opens legacy DOC files</li>
-      <li>Shows real pages with zoom, and follows the caret as you type</li>
-      <li>Bold, italic, underline and font size, undo and redo, and find</li>
-      <li>Exports to PDF</li>
+      <li>Real pages with zoom, a ruler for margins, indents and tabs, and split or side-by-side views</li>
+      <li>Fonts, colours, lists, alignment, spacing and styles, with a style manager</li>
+      <li>Tables, pictures, shapes, charts, equations, text boxes, headers, footers and page numbers</li>
+      <li>Footnotes, tables of contents and authorities, citations and bibliographies, indexes and cross-references</li>
+      <li>Spell checking, comments, tracked changes, compare, version history, document protection and encryption</li>
+      <li>Mail merge, envelopes and labels, content controls, and Read Aloud with the sentence highlighted</li>
+      <li>Exports to PDF and prints</li>
     </ul>
-    <p>Quill's interface is native to Oculus Desktop. Documents are laid out and rendered by the open-source WordCraft engine, which is available under the MIT or Apache-2.0 licenses.</p>
-    <p>Quill is early software. Complex documents may not look exactly as they do in other word processors, and some features such as lists, alignment and spell checking are not here yet. Quill is not affiliated with or endorsed by Microsoft.</p>
+    <p>Quill's interface is native to Oculus Desktop and works with screen readers. Documents are laid out and rendered by the open-source WordCraft engine, which is available under the MIT or Apache-2.0 licenses.</p>
+    <p>Complex documents may not look exactly as they do in other word processors. Quill is not affiliated with or endorsed by Microsoft.</p>
   </description>
 
   <categories>
@@ -83,6 +87,18 @@
   </developer>
 
   <releases>
+    <release version="0.2.0" date="2026-12-07">
+      <description>
+        <p>Feature parity with the WordCraft engine and a pass over the interface:</p>
+        <ul>
+          <li>Formatting, styles and a style manager, a ruler, and split and side-by-side views</li>
+          <li>Tables, pictures, shapes, equations, charts, references, tables of authorities and sources</li>
+          <li>Version history, password encryption, content controls, envelopes, labels and merge rules</li>
+          <li>Review tools: spelling, comments, tracked changes, compare, and Read Aloud with a highlighted sentence</li>
+          <li>Dialogs and toolbars follow the elementary design guidelines; screen readers get the document text, page labels and named controls</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-06">
       <description>
         <p>First preview: open, view, edit and save documents, and export to PDF.</p>

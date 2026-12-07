@@ -9,8 +9,9 @@ finish-args:
   - --socket=wayland
   - --socket=fallback-x11
   - --device=dri
-  # Read Aloud speaks through the desktop's Speech Dispatcher service; this shares only its socket.
-  - --socket=speech-dispatcher
+  # Read Aloud speaks through the desktop's Speech Dispatcher service. Flatpak has no socket type for
+  # it, so this shows only its socket directory, read-only (connecting needs no write access).
+  - --filesystem=xdg-run/speech-dispatcher:ro
   # No broad filesystem access: documents are opened and saved through the file chooser portal.
 
 build-options:

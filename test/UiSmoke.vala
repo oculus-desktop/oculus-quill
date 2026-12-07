@@ -826,9 +826,11 @@ int main (string[] args) {
     if (gtk_theme != null) {
         settings.gtk_theme_name = gtk_theme;
     }
-    if (Environment.get_variable ("QUILL_DARK") != null) {
-        settings.gtk_application_prefer_dark_theme = true;
-    }
+    // Light unless QUILL_DARK is set, whatever the machine running the tests prefers.
+    Adw.init ();
+    var dark = Environment.get_variable ("QUILL_DARK") != null;
+    settings.gtk_application_prefer_dark_theme = dark;
+    Adw.StyleManager.get_default ().color_scheme = dark ? Adw.ColorScheme.FORCE_DARK : Adw.ColorScheme.FORCE_LIGHT;
 
     Test.init (ref args);
     // A headless session has no settings portal, so Granite warns that it has no accent colour and

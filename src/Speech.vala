@@ -5,7 +5,7 @@
 
 // Speaks text through Speech Dispatcher, the desktop's speech service, by talking its SSIP protocol
 // over the session's socket directly (no extra library). In the Flatpak the socket is shared with
-// `--socket=speech-dispatcher`; nothing else about the host is needed.
+// `--filesystem=xdg-run/speech-dispatcher:ro`; nothing else about the host is needed.
 public class Quill.Speech : Object {
     private SocketConnection? connection = null;
     private DataInputStream? reader = null;
