@@ -628,6 +628,46 @@ void test_split_views () {
     win.force_close ();
 }
 
+// Every dialog in AdvancedDialogs opens from its menu action, and the parameter shapes they send
+// are ones the engine accepts.
+void test_advanced_dialogs () {
+    var app = shared_app ();
+    var win = new MainWindow (app);
+    win.default_width = 900;
+    win.default_height = 700;
+    app.add_window (win);
+    win.present ();
+    var view = win.document_view;
+    win.start_new ("sample");
+    assert (wait_until (() => view.page_count >= 1 && view.edit_state != null));
+
+    foreach (var name in new string[] { "content-control", "manage-sources", "mark-authority", "version-history",
+                                        "encrypt", "envelopes", "labels", "merge-rule" }) {
+        var before = Gtk.Window.list_toplevels ().length ();
+        win.lookup_action (name).activate (null);
+        assert (wait_until (() => Gtk.Window.list_toplevels ().length () == before + 1));
+        foreach (var top in Gtk.Window.list_toplevels ()) {
+            if (top != win && top.visible && top.transient_for == win) {
+                top.destroy ();
+            }
+        }
+        assert (wait_until (() => Gtk.Window.list_toplevels ().length () == before));
+    }
+
+    yield_run (view, "developer.dropDown", "{\"title\":\"Size\",\"items\":[\"Small\",\"Large\"]}");
+    yield_run (view, "developer.checkBox", "{\"title\":\"Agree\"}");
+    yield_run (view, "references.sources",
+        "{\"add\":{\"kind\":\"book\",\"author\":\"Le Guin, Ursula\",\"title\":\"The Dispossessed\",\"year\":\"1974\"}}");
+    yield_run (view, "references.markCitation", "{\"entry\":\"Roe v. Wade\"}");
+    yield_run (view, "references.tableOfAuthorities", "{}");
+    yield_run (view, "file.versions", "{\"save\":\"Draft\"}");
+    yield_run (view, "file.versions", "{\"restore\":0}");
+    yield_run (view, "mailings.rules", "{\"rule\":\"IF\",\"field\":\"City\",\"value\":\"Oslo\",\"then\":\"Hei\",\"else\":\"Hi\"}");
+    yield_run (view, "mailings.envelopes", "{\"delivery\":\"A. Reader\\n1 Main St\",\"size\":\"Envelope #10\",\"add\":true}");
+    yield_run (view, "file.encrypt", "{\"password\":\"\"}");
+    win.force_close ();
+}
+
 void test_styles_dialog () {
     var app = shared_app ();
     var win = new MainWindow (app);
@@ -793,6 +833,7 @@ int main (string[] args) {
     Test.add_func ("/ui/new-document", test_new_document);
     Test.add_func ("/ui/ruler", test_ruler);
     Test.add_func ("/ui/split-views", test_split_views);
+    Test.add_func ("/ui/advanced-dialogs", test_advanced_dialogs);
     Test.add_func ("/ui/styles-dialog", test_styles_dialog);
     if (Environment.get_variable ("QUILL_TOUR") != null) {
         Test.add_func ("/ui/tour", test_tour);
