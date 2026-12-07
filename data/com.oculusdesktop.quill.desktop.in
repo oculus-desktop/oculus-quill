@@ -10,8 +10,9 @@ Keywords=word;processor;document;docx;doc;odt;rtf;writer;office;text;
 MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.oasis.opendocument.text;application/rtf;text/rtf;application/msword;text/markdown;text/plain;text/html;application/vnd.oasis.opendocument.text-template;application/vnd.openxmlformats-officedocument.wordprocessingml.template;
 
 Icon=com.oculusdesktop.quill
+# Not DBusActivatable: GIO would then send the raw URI of a file (onedrive://...) over D-Bus and skip Exec, so files on
+# online accounts would never reach the document portal.
 Exec=com.oculusdesktop.quill %F
-DBusActivatable=true
 Actions=new-document;
 Terminal=false
 StartupNotify=true
