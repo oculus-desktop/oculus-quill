@@ -273,7 +273,10 @@ namespace Quill.AdvancedDialogs {
                 list.remove (child);
             }
             indexes = {};
-            if (items == null) {
+            if (items == null || items.get_length () == 0) {
+                var none = new Gtk.Label (_("No saved versions yet.")) { margin_top = 24, margin_bottom = 24 };
+                none.add_css_class ("dim-label");
+                list.append (new Gtk.ListBoxRow () { child = none, selectable = false, activatable = false });
                 return;
             }
             foreach (var node in items.get_elements ()) {
@@ -390,7 +393,7 @@ namespace Quill.AdvancedDialogs {
         size.update_property (Gtk.AccessibleProperty.LABEL, _("Envelope size"), -1);
         Gtk.Widget frame (Gtk.TextView t) {
             return new Gtk.ScrolledWindow () {
-                child = t, min_content_width = 280, hscrollbar_policy = Gtk.PolicyType.NEVER, has_frame = true
+                child = t, min_content_width = 280, min_content_height = 72, hscrollbar_policy = Gtk.PolicyType.NEVER, has_frame = true
             };
         }
         var form = new Form ();
@@ -430,7 +433,7 @@ namespace Quill.AdvancedDialogs {
         });
         product.update_property (Gtk.AccessibleProperty.LABEL, _("Label sheet"), -1);
         var frame = new Gtk.ScrolledWindow () {
-            child = text, min_content_width = 280, hscrollbar_policy = Gtk.PolicyType.NEVER, has_frame = true
+            child = text, min_content_width = 280, min_content_height = 90, hscrollbar_policy = Gtk.PolicyType.NEVER, has_frame = true
         };
         var note = new Gtk.Label (_("This makes a new sheet of labels in place of the current document. Save your work first.")) {
             wrap = true, xalign = 0, max_width_chars = 44

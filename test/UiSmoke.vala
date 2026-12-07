@@ -547,6 +547,15 @@ void test_tour () {
     tour_shot ("insert-header", "t24-header.png");
     tour_shot ("about", "t25-about.png");
     tour_shot ("manage-styles", "t30-styles.png");
+    tour_shot ("content-control", "t31-content-control.png");
+    tour_shot ("manage-sources", "t32-sources.png");
+    tour_shot ("mark-authority", "t33-authority.png");
+    tour_shot ("version-history", "t34-versions.png");
+    tour_shot ("encrypt", "t35-encrypt.png");
+    tour_shot ("envelopes", "t36-envelopes.png");
+    tour_shot ("labels", "t37-labels.png");
+    tour_shot ("merge-rule", "t38-merge-rule.png");
+    tour_shot ("split", "t39-split.png");
     tour_shot ("@comments", "t26-comments.png", "edit.selectAll");
     tour_shot ("@lossy", "t27-lossy.png");
     // The format bar alone in a narrow window: it should wrap, not cut controls off.

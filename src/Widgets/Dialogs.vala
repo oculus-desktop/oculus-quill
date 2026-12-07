@@ -140,7 +140,7 @@ namespace Quill {
         private int next_row = 0;
 
         public Form () {
-            Object (column_spacing: 12, row_spacing: 6);
+            Object (column_spacing: 12, row_spacing: 6, hexpand: true);
         }
 
         public void section (string title) {
@@ -179,7 +179,10 @@ namespace Quill {
         public void row (string label, Gtk.Widget control) {
             var l = new Gtk.Label (label) { halign = Gtk.Align.END, xalign = 1 };
             l.mnemonic_widget = control;
-            control.halign = Gtk.Align.START;
+            // Text fields fill the column; switches, drop-downs and spin buttons keep their size.
+            var fills = control is Gtk.Editable || control is Gtk.ScrolledWindow;
+            control.halign = fills ? Gtk.Align.FILL : Gtk.Align.START;
+            control.hexpand = fills;
             attach (l, 0, next_row);
             attach (control, 1, next_row++);
             control.update_property (Gtk.AccessibleProperty.LABEL, label, -1);
