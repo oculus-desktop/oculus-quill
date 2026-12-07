@@ -51,6 +51,12 @@ public class Quill.Engine.EditState : Object {
     public string paragraph_align { get; private set; default = "left"; }
     public double indent_left { get; private set; }
     public double indent_first { get; private set; }
+    public double indent_right { get; private set; }
+    public Ruler.Tab[] tabs { get; private set; default = {}; }
+    public double page_width { get; private set; default = 612; }
+    public double margin_left { get; private set; default = 72; }
+    public double margin_right { get; private set; default = 72; }
+    public double default_tab { get; private set; default = 36; }
     public double space_before { get; private set; }
     public double space_after { get; private set; }
     /** Line spacing as a multiple of single, or 0 when it is fixed or unknown. */
@@ -161,11 +167,30 @@ public class Quill.Engine.EditState : Object {
                 h = r.get_double_member_with_default ("h", 0)
             };
         }
+        if (o.has_member ("section") && o.get_member ("section").get_node_type () == Json.NodeType.OBJECT) {
+            var sec = o.get_object_member ("section");
+            s.page_width = number_member (sec, "page_w");
+            s.margin_left = number_member (sec, "margin_left");
+            s.margin_right = number_member (sec, "margin_right");
+            s.default_tab = number_member (sec, "default_tab");
+        }
         if (o.has_member ("paragraph") && o.get_member ("paragraph").get_node_type () == Json.NodeType.OBJECT) {
             var p = o.get_object_member ("paragraph");
             s.paragraph_align = string_member (p, "align") ?? "left";
             s.indent_left = number_member (p, "indent_left");
             s.indent_first = number_member (p, "indent_first");
+            s.indent_right = number_member (p, "indent_right");
+            if (p.has_member ("tabs") && p.get_member ("tabs").get_node_type () == Json.NodeType.ARRAY) {
+                Ruler.Tab[] list = {};
+                foreach (var node in p.get_array_member ("tabs").get_elements ()) {
+                    var t = node.get_object ();
+                    var align = string_member (t, "align") ?? "left";
+                    if (align != "clear" && align != "bar") {
+                        list += Ruler.Tab () { pos = number_member (t, "pos"), align = align };
+                    }
+                }
+                s.tabs = list;
+            }
             s.space_before = number_member (p, "space_before");
             s.space_after = number_member (p, "space_after");
             s.in_list = p.get_boolean_member_with_default ("list", false);

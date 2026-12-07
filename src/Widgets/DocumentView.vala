@@ -39,6 +39,8 @@ public class Quill.DocumentView : Gtk.Box {
     private Gtk.Stack content_stack;
 
     private PageWidget[] pages = {};
+    private RulerBar ruler_bar;
+    private Gtk.Revealer ruler_revealer;
     private Engine.Session.PageSize[] sizes = {};
     private ViewMath.PageSlot[] slots = {};
 
@@ -120,6 +122,7 @@ public class Quill.DocumentView : Gtk.Box {
         content_stack.vexpand = true;
 
         append (build_format_bar ());
+        append (build_ruler ());
         append (build_search_bar ());
         // The page indicator floats over the document and steps aside when the pointer nears it.
         var overlay = new Gtk.Overlay () {
@@ -1091,6 +1094,58 @@ public class Quill.DocumentView : Gtk.Box {
 
     public void go_to_page (int page) {
         run.begin ("edit.goto", "{\"page\":%d}".printf (page));
+    }
+
+    // --- Ruler ------------------------------------------------------------------------------
+
+    private static string pt_text (double v) {
+        return "%.2f".printf (v).replace (",", ".");
+    }
+
+    private Gtk.Widget build_ruler () {
+        ruler_bar = new RulerBar ();
+        var ruler = ruler_bar.ruler;
+        ruler.indents_changed.connect ((left, right, first) => {
+            run.begin ("para.indents", "{\"left\":%s,\"right\":%s,\"firstLine\":%s}".printf (
+                pt_text (left), pt_text (right), pt_text (first)));
+        });
+        ruler.tab_set.connect ((pos, align, old) => {
+            var clear = old != null ? ",\"clear\":[%s]".printf (pt_text (old)) : "";
+            run.begin ("para.tabs", "{\"set\":[{\"pos\":%s,\"align\":\"%s\"}]%s}".printf (pt_text (pos), align, clear));
+        });
+        ruler.tab_cleared.connect ((pos) => {
+            run.begin ("para.tabs", "{\"clear\":[%s]}".printf (pt_text (pos)));
+        });
+        ruler_revealer = new Gtk.Revealer () {
+            child = ruler_bar,
+            transition_type = Gtk.RevealerTransitionType.SLIDE_DOWN
+        };
+        edit_state_changed.connect (update_ruler);
+        state_changed.connect (update_ruler);
+        scrolled.hadjustment.value_changed.connect (update_ruler);
+        scrolled.hadjustment.changed.connect (update_ruler);
+        return ruler_revealer;
+    }
+
+    internal Ruler ruler { get { return ruler_bar.ruler; } }
+
+    public void set_ruler_visible (bool visible) {
+        ruler_revealer.reveal_child = visible;
+        update_ruler ();
+    }
+
+    private void update_ruler () {
+        var es = edit_state;
+        if (!ruler_revealer.reveal_child || es == null || pages.length == 0) {
+            return;
+        }
+        var index = es.caret.page.clamp (0, pages.length - 1);
+        Graphene.Rect bounds;
+        if (!pages[index].compute_bounds (ruler_bar.ruler, out bounds)) {
+            return;
+        }
+        ruler_bar.ruler.update_state (bounds.origin.x, zoom * 96.0 / 72.0, es.page_width, es.margin_left,
+            es.margin_right, es.indent_left, es.indent_right, es.indent_first, es.default_tab, es.tabs);
     }
 
     // --- Formatting bar ---------------------------------------------------------------------

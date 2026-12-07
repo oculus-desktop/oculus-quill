@@ -38,6 +38,7 @@ app_sources = files(
     'src/Recovery.vala',
     'src/Widgets/DocumentView.vala',
     'src/Widgets/FormatBar.vala',
+    'src/Widgets/Ruler.vala',
     'src/Widgets/PageDialogs.vala',
     'src/Widgets/DesignDialog.vala',
     'src/Widgets/Dialogs.vala',

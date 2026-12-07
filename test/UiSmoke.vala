@@ -532,6 +532,37 @@ void test_tour () {
     narrow.destroy ();
 }
 
+void test_ruler () {
+    var app = shared_app ();
+    var win = new MainWindow (app);
+    win.default_width = 1000;
+    win.default_height = 760;
+    app.add_window (win);
+    win.present ();
+    var view = win.document_view;
+    win.start_new ("sample");
+    assert (wait_until (() => view.page_count >= 1 && view.edit_state != null));
+    win.lookup_action ("ruler").change_state (new Variant.boolean (true));
+    spin (400);
+    // The ruler learns the page and the paragraph from the engine.
+    assert (wait_until (() => view.edit_state.page_width > 400 && view.edit_state.margin_left > 0));
+
+    // Clicking the ruler sets a tab, dragging a marker sets the indents; both reach the document.
+    view.ruler.tab_set (144.0, "center", null);
+    assert (wait_until (() => view.edit_state.tabs.length == 1 && view.edit_state.tabs[0].align == "center"));
+    view.ruler.indents_changed (36.0, 18.0, 12.0);
+    assert (wait_until (() => view.edit_state.indent_left == 36.0 && view.edit_state.indent_right == 18.0
+                              && view.edit_state.indent_first == 12.0));
+    view.ruler.tab_set (180.0, "center", 144.0);
+    assert (wait_until (() => view.edit_state.tabs.length == 1 && view.edit_state.tabs[0].pos == 180.0));
+    view.ruler.tab_cleared (180.0);
+    assert (wait_until (() => view.edit_state.tabs.length == 0));
+    spin (400);
+    print ("ruler %dx%d mapped=%s pages=%d\n", view.ruler.get_width (), view.ruler.get_height (), view.ruler.get_mapped ().to_string (), view.page_count);
+    screenshot (win, "14-ruler.png");
+    win.force_close ();
+}
+
 void test_new_document () {
     var dir = DirUtils.make_tmp ("quill-ui-new-XXXXXX");
     var app = shared_app ();
@@ -665,10 +696,16 @@ int main (string[] args) {
     }
 
     Test.init (ref args);
+    // A headless session has no settings portal, so Granite warns that it has no accent colour and
+    // falls back; tools/test-headless.sh sets this so that environment gap does not abort the run.
+    if (Environment.get_variable ("QUILL_HEADLESS") != null) {
+        Log.set_always_fatal (LogLevelFlags.LEVEL_ERROR | LogLevelFlags.LEVEL_CRITICAL);
+    }
     Test.add_func ("/ui/open-zoom-scroll", test_open_zoom_scroll);
     Test.add_func ("/ui/editing", test_editing);
     Test.add_func ("/ui/saving", test_saving);
     Test.add_func ("/ui/new-document", test_new_document);
+    Test.add_func ("/ui/ruler", test_ruler);
     if (Environment.get_variable ("QUILL_TOUR") != null) {
         Test.add_func ("/ui/tour", test_tour);
     }

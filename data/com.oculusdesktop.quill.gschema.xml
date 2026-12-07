@@ -21,6 +21,11 @@
       <summary>Default file format</summary>
       <description>The format used for new documents and for names saved without an extension: docx, odt, rtf, md, txt or html.</description>
     </key>
+    <key name="show-ruler" type="b">
+      <default>false</default>
+      <summary>Show the ruler</summary>
+      <description>Shows the ruler with indent markers and tab stops above the document.</description>
+    </key>
     <key name="open-zoom" type="s">
       <choices>
         <choice value="actual"/>

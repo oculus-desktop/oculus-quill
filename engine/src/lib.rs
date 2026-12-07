@@ -433,6 +433,13 @@ fn state_json(s: &mut Session) -> Value {
         "font": fmt["font"],
     });
     let paragraph = paragraph_state(s);
+    // The section at the caret, for the ruler: page width, margins and the default tab interval.
+    let section = s.run("layout.section", &json!({})).map_or(Value::Null, |v| {
+        json!({
+            "page_w": v["pageW"], "margin_left": v["marginLeft"], "margin_right": v["marginRight"],
+            "default_tab": s.doc.settings.default_tab,
+        })
+    });
     let in_table = s.sel.focus.path.0.len() > 1;
     // The paragraph at the caret, for assistive technology: its text and where the caret and the
     // selection's other end sit in it, in characters (the engine counts bytes).
@@ -477,6 +484,7 @@ fn state_json(s: &mut Session) -> Value {
         "has_selection": !collapsed,
         "format": format,
         "paragraph": paragraph,
+        "section": section,
         "in_table": in_table,
         "path": s.path,
     })
@@ -501,6 +509,7 @@ fn paragraph_state(s: &mut Session) -> Value {
         "indent_left": r["indentLeft"],
         "indent_right": r["indentRight"],
         "indent_first": r["indentFirst"],
+        "tabs": r["tabs"],
         "space_before": r["spaceBefore"],
         "space_after": r["spaceAfter"],
         "line_spacing": r["lineSpacing"],

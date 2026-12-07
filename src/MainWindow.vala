@@ -340,6 +340,14 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             navigation.set_state (value);
         });
         add_action (navigation);
+        var ruler = new SimpleAction.stateful ("ruler", null, new Variant.boolean (Application.settings.get_boolean ("show-ruler")));
+        ruler.change_state.connect ((value) => {
+            ruler.set_state (value);
+            Application.settings.set_boolean ("show-ruler", value.get_boolean ());
+            document_view.set_ruler_visible (value.get_boolean ());
+        });
+        add_action (ruler);
+        document_view.set_ruler_visible (Application.settings.get_boolean ("show-ruler"));
         var marks = new SimpleAction.stateful ("paragraph-marks", null, new Variant.boolean (false));
         marks.change_state.connect ((value) => {
             marks.set_state (value);
@@ -621,6 +629,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
 
         var view_section = new Menu ();
         view_section.append (_("Navigation Pane"), "win.navigation");
+        view_section.append (_("Show Ruler"), "win.ruler");
         view_section.append (_("Show Paragraph Marks"), "win.paragraph-marks");
         view_section.append (_("Page Setup…"), "win.page-setup");
         view_section.append (_("Design…"), "win.design");

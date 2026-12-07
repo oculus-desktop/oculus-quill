@@ -849,3 +849,22 @@ fn read_aloud_walks_the_sentences_and_stops_at_the_end() {
     let stopped = s.ok("readAloud.stop", json!({}));
     assert_eq!(stopped["state"], "stopped");
 }
+
+#[test]
+fn state_carries_the_ruler_data_section_indents_and_tabs() {
+    let s = Session::sample();
+    s.ok("caret.set", json!({ "page": 0, "x": 150.0, "y": 300.0 }));
+    s.ok("para.indents", json!({ "left": 36.0, "right": 18.0, "firstLine": 12.0 }));
+    s.ok("para.tabs", json!({ "set": [{ "pos": 144.0, "align": "center", "leader": "dot" }] }));
+    let st = s.state();
+    eprintln!("RULER {}", st["section"]);
+    eprintln!("PARA {}", st["paragraph"]);
+    assert!(st["section"]["page_w"].as_f64().unwrap() > 400.0, "{}", st["section"]);
+    assert!(st["section"]["margin_left"].as_f64().unwrap() > 0.0);
+    assert!(st["section"]["default_tab"].as_f64().unwrap() > 0.0);
+    assert_eq!(st["paragraph"]["indent_left"].as_f64().unwrap(), 36.0);
+    assert_eq!(st["paragraph"]["indent_right"].as_f64().unwrap(), 18.0);
+    assert_eq!(st["paragraph"]["indent_first"].as_f64().unwrap(), 12.0);
+    let tabs = st["paragraph"]["tabs"].as_array().expect("tabs listed");
+    assert!(tabs.iter().any(|t| (t["pos"].as_f64().unwrap() - 144.0).abs() < 0.5), "{tabs:?}");
+}
