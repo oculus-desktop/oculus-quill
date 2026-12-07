@@ -868,3 +868,24 @@ fn state_carries_the_ruler_data_section_indents_and_tabs() {
     let tabs = st["paragraph"]["tabs"].as_array().expect("tabs listed");
     assert!(tabs.iter().any(|t| (t["pos"].as_f64().unwrap() - 144.0).abs() < 0.5), "{tabs:?}");
 }
+
+#[test]
+fn styles_can_be_created_modified_hidden_and_deleted() {
+    let s = Session::sample();
+    s.ok("caret.set", json!({ "page": 0, "x": 150.0, "y": 300.0 }));
+    let made = s.ok("styles.create", json!({ "name": "Studio Note", "fromSelection": true }));
+    eprintln!("MADE {made}");
+    let id = made["id"].as_str().unwrap().to_string();
+    s.ok("styles.modify", json!({ "style": id, "chr": { "bold": true, "size": 13.0, "font": "Liberation Serif", "color": "336699" }, "para": { "align": "center", "spaceAfter": 10.0 } }));
+    let list = s.ok("styles.manage", json!({ "sort": "alphabetical" }));
+    let mine = list.as_array().unwrap().iter().find(|x| x["id"] == id.as_str()).expect("listed").clone();
+    eprintln!("MINE {mine}");
+    assert_eq!(mine["builtIn"], false);
+    assert_eq!(mine["name"], "Studio Note");
+    s.ok("styles.setVisibility", json!({ "style": id, "gallery": true }));
+    s.ok("styles.apply", json!({ "style": id }));
+    assert_eq!(s.state()["paragraph"]["style"], id.as_str());
+    s.ok("styles.delete", json!({ "style": id }));
+    let after = s.ok("styles.manage", json!({}));
+    assert!(after.as_array().unwrap().iter().all(|x| x["id"] != id.as_str()));
+}

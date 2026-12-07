@@ -331,6 +331,9 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         var page_setup = new SimpleAction ("page-setup", null);
         page_setup.activate.connect (() => PageDialogs.page_setup.begin (document_view, this));
         add_action (page_setup);
+        var manage_styles = new SimpleAction ("manage-styles", null);
+        manage_styles.activate.connect (() => StylesDialog.manage.begin (document_view, this));
+        add_action (manage_styles);
         var word_count = new SimpleAction ("word-count", null);
         word_count.activate.connect (() => PageDialogs.word_count.begin (document_view, this));
         add_action (word_count);
@@ -633,6 +636,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         view_section.append (_("Show Paragraph Marks"), "win.paragraph-marks");
         view_section.append (_("Page Setup…"), "win.page-setup");
         view_section.append (_("Design…"), "win.design");
+        view_section.append (_("Manage Styles…"), "win.manage-styles");
         view_section.append (_("Mail Merge"), "win.mail-merge");
         view_section.append (_("Word Count"), "win.word-count");
         menu.append_section (null, view_section);

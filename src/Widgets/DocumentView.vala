@@ -1189,6 +1189,12 @@ public class Quill.DocumentView : Gtk.Box {
         }
     }
 
+    /** Reloads the style picker after styles were created, changed or deleted. */
+    public void refresh_styles () {
+        lists_loaded = false;
+        load_pickers.begin ();
+    }
+
     /** Fills the style and font pickers from the engine, once per session. */
     private async void load_pickers () {
         if (lists_loaded) {

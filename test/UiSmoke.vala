@@ -522,6 +522,7 @@ void test_tour () {
     tour_shot ("new-comment", "t23-comment.png", "edit.selectAll");
     tour_shot ("insert-header", "t24-header.png");
     tour_shot ("about", "t25-about.png");
+    tour_shot ("manage-styles", "t30-styles.png");
     tour_shot ("@comments", "t26-comments.png", "edit.selectAll");
     tour_shot ("@lossy", "t27-lossy.png");
     // The format bar alone in a narrow window: it should wrap, not cut controls off.
@@ -560,6 +561,27 @@ void test_ruler () {
     spin (400);
     print ("ruler %dx%d mapped=%s pages=%d\n", view.ruler.get_width (), view.ruler.get_height (), view.ruler.get_mapped ().to_string (), view.page_count);
     screenshot (win, "14-ruler.png");
+    win.force_close ();
+}
+
+void test_styles_dialog () {
+    var app = shared_app ();
+    var win = new MainWindow (app);
+    win.default_width = 900;
+    win.default_height = 700;
+    app.add_window (win);
+    win.present ();
+    var view = win.document_view;
+    win.start_new ("sample");
+    assert (wait_until (() => view.page_count >= 1 && view.edit_state != null));
+    var before = Gtk.Window.list_toplevels ().length ();
+    win.lookup_action ("manage-styles").activate (null);
+    assert (wait_until (() => Gtk.Window.list_toplevels ().length () == before + 1));
+    foreach (var top in Gtk.Window.list_toplevels ()) {
+        if (top != win && top.visible) {
+            ((Gtk.Window) top).destroy ();
+        }
+    }
     win.force_close ();
 }
 
@@ -706,6 +728,7 @@ int main (string[] args) {
     Test.add_func ("/ui/saving", test_saving);
     Test.add_func ("/ui/new-document", test_new_document);
     Test.add_func ("/ui/ruler", test_ruler);
+    Test.add_func ("/ui/styles-dialog", test_styles_dialog);
     if (Environment.get_variable ("QUILL_TOUR") != null) {
         Test.add_func ("/ui/tour", test_tour);
     }
