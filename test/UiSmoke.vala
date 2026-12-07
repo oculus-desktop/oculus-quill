@@ -564,6 +564,46 @@ void test_ruler () {
     win.force_close ();
 }
 
+void test_split_views () {
+    var app = shared_app ();
+    var win = new MainWindow (app);
+    win.default_width = 1000;
+    win.default_height = 760;
+    app.add_window (win);
+    win.present ();
+    var view = win.document_view;
+    win.start_new ("sample");
+    assert (wait_until (() => view.page_count >= 1 && view.edit_state != null));
+    assert (win.mirror == null);
+    assert (!win.lookup_action ("sync-scroll").enabled);
+
+    // Split: a second pane below the editing view, with as many pages.
+    win.lookup_action ("split").change_state (new Variant.boolean (true));
+    assert (win.mirror != null);
+    assert (win.lookup_action ("sync-scroll").enabled);
+    assert (wait_until (() => win.mirror.page_count == view.page_count));
+    // It follows the document as it grows.
+    var before = view.page_count;
+    view.run.begin ("insert.pageBreak", null);
+    assert (wait_until (() => view.page_count > before && win.mirror.page_count == view.page_count));
+    spin (400);
+    screenshot (win, "15-split.png");
+
+    // Side by side replaces the split; synchronous scrolling can be switched on.
+    win.lookup_action ("side-by-side").change_state (new Variant.boolean (true));
+    assert (win.mirror != null && !win.lookup_action ("split").get_state ().get_boolean ());
+    win.lookup_action ("sync-scroll").change_state (new Variant.boolean (true));
+    assert (win.mirror.synchronous);
+    spin (400);
+    screenshot (win, "16-side-by-side.png");
+
+    // Turning the arrangement off removes the pane.
+    win.lookup_action ("side-by-side").change_state (new Variant.boolean (false));
+    assert (win.mirror == null);
+    assert (!win.lookup_action ("sync-scroll").enabled);
+    win.force_close ();
+}
+
 void test_styles_dialog () {
     var app = shared_app ();
     var win = new MainWindow (app);
@@ -728,6 +768,7 @@ int main (string[] args) {
     Test.add_func ("/ui/saving", test_saving);
     Test.add_func ("/ui/new-document", test_new_document);
     Test.add_func ("/ui/ruler", test_ruler);
+    Test.add_func ("/ui/split-views", test_split_views);
     Test.add_func ("/ui/styles-dialog", test_styles_dialog);
     if (Environment.get_variable ("QUILL_TOUR") != null) {
         Test.add_func ("/ui/tour", test_tour);

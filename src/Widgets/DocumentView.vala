@@ -23,6 +23,10 @@ public class Quill.DocumentView : Gtk.Box {
     /** Zero-based index of the page most in view. */
     public int current_page { get; private set; default = 0; }
     public int page_count { get { return pages.length; } }
+    /** The size of every page, in points at 100%. */
+    public Engine.Session.PageSize[] page_sizes { get { return sizes; } }
+    /** The editing view's vertical scroll position, for views that follow it. */
+    public Gtk.Adjustment vadjustment { get { return scrolled.vadjustment; } }
 
     /** Emitted when the zoom, the current page or the page count changes. */
     public signal void state_changed ();

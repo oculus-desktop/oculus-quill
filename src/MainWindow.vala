@@ -9,6 +9,8 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
     private NavigationPane navigation_pane;
     private ReadAloud read_aloud;
     private Adw.OverlaySplitView split_view;
+    private Gtk.Paned document_paned;
+    internal MirrorPane? mirror = null;
     // Header bar buttons use the full-colour 24px icons, as the other Oculus apps do.
     private static Gtk.Button toolbar_button (string icon, string action, string label) {
         var button = new Gtk.Button () {
@@ -151,7 +153,16 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             child = welcome,
             hscrollbar_policy = Gtk.PolicyType.NEVER
         }, "welcome");
-        stack.add_named (document_view, "document");
+        // The editing view, with room for a second view of the same document beside or below it.
+        document_paned = new Gtk.Paned (Gtk.Orientation.VERTICAL) {
+            start_child = document_view,
+            resize_start_child = true,
+            resize_end_child = true,
+            shrink_start_child = false,
+            shrink_end_child = false,
+            wide_handle = true
+        };
+        stack.add_named (document_paned, "document");
 
         // Documents dropped on the window open, as if chosen in Open.
         var file_drop = new Gtk.DropTarget (typeof (Gdk.FileList), Gdk.DragAction.COPY);
@@ -331,6 +342,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         var page_setup = new SimpleAction ("page-setup", null);
         page_setup.activate.connect (() => PageDialogs.page_setup.begin (document_view, this));
         add_action (page_setup);
+        add_view_actions ();
         var manage_styles = new SimpleAction ("manage-styles", null);
         manage_styles.activate.connect (() => StylesDialog.manage.begin (document_view, this));
         add_action (manage_styles);
@@ -632,6 +644,10 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
 
         var view_section = new Menu ();
         view_section.append (_("Navigation Pane"), "win.navigation");
+        view_section.append (_("Split"), "win.split");
+        view_section.append (_("View Side by Side"), "win.side-by-side");
+        view_section.append (_("Synchronous Scrolling"), "win.sync-scroll");
+        view_section.append (_("New Window"), "win.new-window");
         view_section.append (_("Show Ruler"), "win.ruler");
         view_section.append (_("Show Paragraph Marks"), "win.paragraph-marks");
         view_section.append (_("Page Setup…"), "win.page-setup");
@@ -848,6 +864,68 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
                 }
             }
         });
+    }
+
+    /**
+     * Shows a second pane on the same document: below the first for Split, beside it for Side by
+     * Side. Choosing the same arrangement again, or View ▸ Split when it is on, closes the pane.
+     */
+    private void set_second_view (bool show, Gtk.Orientation orientation) {
+        if (mirror != null) {
+            document_paned.end_child = null;
+            mirror = null;
+        }
+        ((SimpleAction) lookup_action ("split")).set_state (new Variant.boolean (false));
+        ((SimpleAction) lookup_action ("side-by-side")).set_state (new Variant.boolean (false));
+        ((SimpleAction) lookup_action ("sync-scroll")).set_enabled (false);
+        if (!show || document_view.page_count == 0) {
+            return;
+        }
+        document_paned.orientation = orientation;
+        mirror = new MirrorPane (document_view);
+        document_paned.end_child = mirror;
+        mirror.synchronous = ((SimpleAction) lookup_action ("sync-scroll")).get_state ().get_boolean ();
+        var name = orientation == Gtk.Orientation.VERTICAL ? "split" : "side-by-side";
+        ((SimpleAction) lookup_action (name)).set_state (new Variant.boolean (true));
+        ((SimpleAction) lookup_action ("sync-scroll")).set_enabled (true);
+        Idle.add (() => {
+            var extent = orientation == Gtk.Orientation.VERTICAL
+                ? document_paned.get_height () : document_paned.get_width ();
+            document_paned.position = extent / 2;
+            return Source.REMOVE;
+        });
+    }
+
+    private void add_view_actions () {
+        var split = new SimpleAction.stateful ("split", null, new Variant.boolean (false));
+        split.change_state.connect ((value) =>
+            set_second_view (value.get_boolean (), Gtk.Orientation.VERTICAL));
+        add_action (split);
+        var side = new SimpleAction.stateful ("side-by-side", null, new Variant.boolean (false));
+        side.change_state.connect ((value) =>
+            set_second_view (value.get_boolean (), Gtk.Orientation.HORIZONTAL));
+        add_action (side);
+        var sync = new SimpleAction.stateful ("sync-scroll", null, new Variant.boolean (false));
+        sync.set_enabled (false);
+        sync.change_state.connect ((value) => {
+            sync.set_state (value);
+            if (mirror != null) {
+                mirror.synchronous = value.get_boolean ();
+            }
+        });
+        add_action (sync);
+        var new_window = new SimpleAction ("new-window", null);
+        new_window.activate.connect (() => {
+            var path = document_view.edit_state != null ? document_view.edit_state.path : null;
+            if (path == null) {
+                toast_overlay.add_toast (new Adw.Toast (_("Save the document first to open it in a new window")));
+                return;
+            }
+            var win = new MainWindow (application);
+            win.open_file (File.new_for_path (path));
+            win.present ();
+        });
+        add_action (new_window);
     }
 
     public void open_file (File file) {

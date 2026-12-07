@@ -5,6 +5,7 @@ src/Printing.vala
 src/ReadAloud.vala
 src/Recovery.vala
 src/Widgets/FormatBar.vala
+src/Widgets/MirrorPane.vala
 src/Widgets/Ruler.vala
 src/Widgets/StylesDialog.vala
 src/Widgets/PageDialogs.vala

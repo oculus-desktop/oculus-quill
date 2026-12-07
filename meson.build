@@ -39,6 +39,7 @@ app_sources = files(
     'src/Widgets/DocumentView.vala',
     'src/Widgets/FormatBar.vala',
     'src/Widgets/Ruler.vala',
+    'src/Widgets/MirrorPane.vala',
     'src/Widgets/StylesDialog.vala',
     'src/Widgets/PageDialogs.vala',
     'src/Widgets/DesignDialog.vala',
