@@ -132,7 +132,7 @@ fn check_document(path: &Path, strict_open: bool, rep: &mut Report) {
     }
 
     // Round trip through each format we write. Our own output must always reopen.
-    let dir = std::env::temp_dir().join(format!("quill-corpus-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("quill-corpus-{}-{:?}", std::process::id(), std::thread::current().id()).replace('(', "").replace(')', ""));
     std::fs::create_dir_all(&dir).unwrap();
     let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
     for ext in ["docx", "odt", "rtf", "md", "html", "txt", "pdf"] {
