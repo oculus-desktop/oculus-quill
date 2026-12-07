@@ -6,6 +6,8 @@
 //! Every entry point is wrapped in `catch_unwind`: a panic inside the engine becomes an error
 //! code plus a message from `qe_session_error`, never an abort of the host application.
 
+mod cloud_save;
+
 use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
@@ -344,7 +346,7 @@ pub unsafe extern "C" fn qe_session_run(session: *mut QeSession, command: *const
         None => (command, params),
     };
 
-    match catch_unwind(AssertUnwindSafe(|| q.session.run(command, &params))) {
+    match catch_unwind(AssertUnwindSafe(|| cloud_save::run(&mut q.session, command, &params))) {
         Ok(Ok(value)) => {
             q.result = CString::new(value.to_string()).ok();
             QE_OK

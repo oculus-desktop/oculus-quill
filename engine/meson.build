@@ -3,7 +3,7 @@ cargo = find_program('cargo')
 
 engine_lib = custom_target(
     'quill-engine',
-    input: ['Cargo.toml', 'src/lib.rs'],
+    input: ['Cargo.toml', 'src/lib.rs', 'src/cloud_save.rs'],
     output: 'libquill_engine.so',
     command: [
         find_program('sh'), '-c',
