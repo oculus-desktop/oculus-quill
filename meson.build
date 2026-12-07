@@ -1,7 +1,7 @@
 project(
     'com.oculusdesktop.quill',
     'vala', 'c',
-    version: '0.2.2',
+    version: '0.2.3',
     meson_version: '>=0.58.0'
 )
 

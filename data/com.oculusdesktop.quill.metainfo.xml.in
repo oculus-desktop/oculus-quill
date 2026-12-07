@@ -87,6 +87,11 @@
   </developer>
 
   <releases>
+    <release version="0.2.3" date="2026-12-07">
+      <description>
+        <p>Documents on online accounts such as OneDrive can now be saved, not just opened.</p>
+      </description>
+    </release>
     <release version="0.2.2" date="2026-12-07">
       <description>
         <p>Opening a document on an online account such as OneDrive from Files now works.</p>
