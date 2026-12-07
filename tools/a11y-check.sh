@@ -1,6 +1,7 @@
 #!/bin/bash
 # Starts Quill in a headless mutter on a private D-Bus session with the accessibility bus running,
 # opens a document, and inspects the accessibility tree (tools/a11y-check.py).
+# It never touches the real session: its D-Bus, accessibility bus and runtime directory are private.
 # Usage: tools/a11y-check.sh [document]   (run in the toolbox; BUILD defaults to /tmp/qbuild)
 set -u
 BUILD=${BUILD:-/tmp/qbuild}
@@ -9,6 +10,10 @@ DOC=${1:-$HERE/../engine/tests/corpus/footnotes-links.docx}
 SOCKET=quill-a11y-$$
 exec dbus-run-session -- bash -c '
     unset DISPLAY WAYLAND_DISPLAY GTK_A11Y NO_AT_BRIDGE
+    # A runtime directory of its own: the accessibility bus socket lives in XDG_RUNTIME_DIR/at-spi, so
+    # sharing the real one would replace the live desktop'"'"'s bus socket.
+    export XDG_RUNTIME_DIR=$(mktemp -d)
+    chmod 700 "$XDG_RUNTIME_DIR"
     mutter --headless --wayland --no-x11 --virtual-monitor 1280x800 --wayland-display='"$SOCKET"' \
         >/tmp/'"$SOCKET"'.log 2>&1 &
     mutter_pid=$!
@@ -21,6 +26,8 @@ exec dbus-run-session -- bash -c '
     quill_pid=$!
     python3 '"$HERE"'/a11y-check.py ${A11Y_ARGS:-}
     status=$?
-    kill $quill_pid $mutter_pid 2>/dev/null
+    kill $(jobs -p) 2>/dev/null
+    sleep 1
+    rm -r "$XDG_RUNTIME_DIR"
     exit $status
 '
