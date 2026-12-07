@@ -905,3 +905,14 @@ fn a_sentence_being_read_aloud_can_be_selected_by_its_positions() {
     s.ok("caret.set", json!({ "pos": current["start"] }));
     assert_eq!(s.state()["has_selection"], false);
 }
+
+#[test]
+fn accessible_text_shows_field_results_not_object_placeholders() {
+    let s = Session::sample();
+    s.ok("caret.set", json!({ "page": 0, "x": 150.0, "y": 300.0 }));
+    s.ok("insert.field", json!({ "instr": "PAGE", "result": "7" }));
+    let text = s.state()["accessible"]["text"].as_str().unwrap().to_string();
+    eprintln!("TEXT {text:?}");
+    assert!(!text.contains('\u{FFFC}'), "placeholder left in {text:?}");
+    assert!(text.contains('7'), "field result missing from {text:?}");
+}

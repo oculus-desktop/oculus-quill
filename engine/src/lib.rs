@@ -454,6 +454,9 @@ fn state_json(s: &mut Session) -> Value {
     } else {
         total
     };
+    // What assistive technology reads in place of each object: a field's result, a drawing's
+    // description. Offsets after an object move with the text.
+    let (text, caret_chars, anchor_chars) = spoken_text(s, &text, caret_chars, anchor_chars);
     let accessible = json!({ "text": text, "caret": caret_chars, "anchor": anchor_chars });
     // A selection that is exactly one object: its bounds on its page, for handles and dragging.
     let object = if collapsed {
@@ -680,4 +683,38 @@ mod tests {
             qe_session_free(s);
         }
     }
+}
+
+/// The paragraph at the caret as it should be read aloud or announced: every object placeholder
+/// replaced by the words it stands for, and the caret and anchor (in characters) moved to match.
+fn spoken_text(s: &Session, text: &str, caret: usize, anchor: usize) -> (String, usize, usize) {
+    use wordcraft_engine::doc::para::{InlineObject, OBJ};
+    let Some(para) = s.doc.para_at(&s.sel.focus).filter(|p| p.text == text) else { return (text.to_string(), caret, anchor) };
+    if !text.contains(OBJ) {
+        return (text.to_string(), caret, anchor);
+    }
+    let mut out = String::new();
+    let mut objects = para.objects.iter();
+    // For each original character index, where it starts in the new text (in characters).
+    let mut starts = Vec::new();
+    for c in text.chars() {
+        starts.push(out.chars().count());
+        if c != OBJ {
+            out.push(c);
+            continue;
+        }
+        match objects.next() {
+            Some(InlineObject::Field { result, .. }) => out.push_str(result),
+            Some(o) if !o.is_marker() => {
+                let alt = o.alt_text();
+                if !alt.is_empty() {
+                    out.push_str(alt);
+                }
+            }
+            _ => {}
+        }
+    }
+    let end = out.chars().count();
+    let map = |i: usize| starts.get(i).copied().unwrap_or(end);
+    (out, map(caret), map(anchor))
 }
