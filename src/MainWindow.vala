@@ -997,7 +997,10 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         var path = file.get_path ();
         var name = file.get_basename () ?? "";
         if (path == null) {
-            show_open_error (name, "not a local file");
+            show_open_error (
+                name,
+                _("Quill can’t read files straight from an online account. Open it from Files, or choose it with Open…")
+            );
             return;
         }
         if (opening) {
