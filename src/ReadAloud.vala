@@ -22,6 +22,8 @@ public class Quill.ReadAloud : Object {
 
     private Speech speech = new Speech ();
     private double rate = 1.0;
+    // Where the sentence being read begins, so the caret can go back there when reading ends.
+    private Json.Node? resume_pos = null;
     private uint run_id = 0;
 
     public ReadAloud (DocumentView view) {
@@ -58,7 +60,35 @@ public class Quill.ReadAloud : Object {
         speech.stop ();
         mode = Mode.STOPPED;
         yield view.run ("readAloud.stop", null, false);
+        yield clear_highlight ();
         state_changed ();
+    }
+
+    /** Selects the sentence being read, so it is shown as it is spoken. */
+    private async void highlight (Json.Object? current) {
+        if (current == null || !current.has_member ("start") || !current.has_member ("end")) {
+            return;
+        }
+        var b = new Json.Builder ();
+        b.begin_object ();
+        b.set_member_name ("anchor").add_value (current.get_member ("start").copy ());
+        b.set_member_name ("focus").add_value (current.get_member ("end").copy ());
+        b.end_object ();
+        resume_pos = current.get_member ("start").copy ();
+        yield view.run ("select.range", Json.to_string (b.get_root (), false), true);
+    }
+
+    /** Collapses the highlighted sentence to a caret where it began. */
+    private async void clear_highlight () {
+        if (resume_pos == null) {
+            return;
+        }
+        var b = new Json.Builder ();
+        b.begin_object ();
+        b.set_member_name ("pos").add_value (resume_pos);
+        b.end_object ();
+        resume_pos = null;
+        yield view.run ("caret.set", Json.to_string (b.get_root (), false), false);
     }
 
     public async void skip (bool forward) {
@@ -69,6 +99,14 @@ public class Quill.ReadAloud : Object {
         run_id++;
         speech.stop ();
         yield view.run (forward ? "readAloud.next" : "readAloud.previous", null, false);
+        if (!was_playing) {
+            var status = yield view.run ("readAloud.status", null, false);
+            var info = parse (status.result);
+            if (info != null && info.has_member ("current")
+                && info.get_member ("current").get_node_type () == Json.NodeType.OBJECT) {
+                yield highlight (info.get_object_member ("current"));
+            }
+        }
         if (was_playing) {
             yield play ();
         }
@@ -104,6 +142,7 @@ public class Quill.ReadAloud : Object {
             if (info == null || !info.has_member ("current") || info.get_member ("current").get_node_type () != Json.NodeType.OBJECT) {
                 break;
             }
+            yield highlight (info.get_object_member ("current"));
             var text = info.get_object_member ("current").get_string_member_with_default ("text", "");
             var index = info.get_int_member_with_default ("index", 0);
             var count = info.get_int_member_with_default ("count", 0);
@@ -121,6 +160,7 @@ public class Quill.ReadAloud : Object {
         if (mine == run_id) {
             mode = Mode.STOPPED;
             yield view.run ("readAloud.stop", null, false);
+            yield clear_highlight ();
             state_changed ();
         }
     }

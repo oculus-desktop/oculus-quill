@@ -889,3 +889,19 @@ fn styles_can_be_created_modified_hidden_and_deleted() {
     let after = s.ok("styles.manage", json!({}));
     assert!(after.as_array().unwrap().iter().all(|x| x["id"] != id.as_str()));
 }
+
+#[test]
+fn a_sentence_being_read_aloud_can_be_selected_by_its_positions() {
+    let s = Session::sample();
+    s.ok("caret.set", json!({ "page": 0, "x": 150.0, "y": 300.0 }));
+    s.ok("review.readAloud", json!({}));
+    let status = s.ok("readAloud.status", json!({}));
+    let current = status["current"].clone();
+    assert!(current["text"].as_str().is_some_and(|t| !t.is_empty()), "status: {status}");
+    s.ok("select.range", json!({ "anchor": current["start"], "focus": current["end"] }));
+    let state = s.state();
+    assert_eq!(state["has_selection"], true, "the sentence is highlighted");
+    s.ok("readAloud.stop", json!({}));
+    s.ok("caret.set", json!({ "pos": current["start"] }));
+    assert_eq!(s.state()["has_selection"], false);
+}
