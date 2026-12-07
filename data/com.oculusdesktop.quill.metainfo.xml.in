@@ -87,6 +87,11 @@
   </developer>
 
   <releases>
+    <release version="0.2.1" date="2026-12-07">
+      <description>
+        <p>Documents on online accounts such as OneDrive now open when you choose Quill in Files.</p>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-07">
       <description>
         <p>Feature parity with the WordCraft engine and a pass over the interface:</p>
