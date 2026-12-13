@@ -5,7 +5,13 @@
 set -u
 BUILD=${BUILD:-/tmp/qbuild}
 SOCKET=quill-test-$$
-exec dbus-run-session -- bash -c '
+# A runtime directory of its own, exported before the bus starts so the services it activates inherit it. With the
+# live one, a second document portal mounts over /run/user/UID/doc and takes the live mount with it when it exits,
+# and Flatpak apps stop opening.
+XDG_RUNTIME_DIR=$(mktemp -d) || exit
+export XDG_RUNTIME_DIR
+trap 'rm -rf --one-file-system "$XDG_RUNTIME_DIR"' EXIT
+dbus-run-session -- bash -c '
     unset DISPLAY WAYLAND_DISPLAY
     mutter --headless --wayland --no-x11 --virtual-monitor 1280x800 --wayland-display='"$SOCKET"' \
         >/tmp/'"$SOCKET"'.log 2>&1 &

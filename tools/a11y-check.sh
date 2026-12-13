@@ -8,12 +8,15 @@ BUILD=${BUILD:-/tmp/qbuild}
 HERE=$(cd "$(dirname "$0")" && pwd)
 DOC=${1:-$HERE/../engine/tests/corpus/footnotes-links.docx}
 SOCKET=quill-a11y-$$
-exec dbus-run-session -- bash -c '
+# A runtime directory of its own, exported before the bus starts so the services it activates inherit it. With the
+# live one, a second document portal mounts over /run/user/UID/doc and takes the live mount with it when it exits,
+# and Flatpak apps stop opening.
+# The accessibility bus socket lives there too (at-spi).
+XDG_RUNTIME_DIR=$(mktemp -d) || exit
+export XDG_RUNTIME_DIR
+trap 'rm -rf --one-file-system "$XDG_RUNTIME_DIR"' EXIT
+dbus-run-session -- bash -c '
     unset DISPLAY WAYLAND_DISPLAY GTK_A11Y NO_AT_BRIDGE
-    # A runtime directory of its own: the accessibility bus socket lives in XDG_RUNTIME_DIR/at-spi, so
-    # sharing the real one would replace the live desktop'"'"'s bus socket.
-    export XDG_RUNTIME_DIR=$(mktemp -d)
-    chmod 700 "$XDG_RUNTIME_DIR"
     mutter --headless --wayland --no-x11 --virtual-monitor 1280x800 --wayland-display='"$SOCKET"' \
         >/tmp/'"$SOCKET"'.log 2>&1 &
     mutter_pid=$!
@@ -28,6 +31,5 @@ exec dbus-run-session -- bash -c '
     status=$?
     kill $(jobs -p) 2>/dev/null
     sleep 1
-    rm -r "$XDG_RUNTIME_DIR"
     exit $status
 '
