@@ -2,6 +2,9 @@ app-id: com.oculusdesktop.quill
 runtime: com.oculusdesktop.Platform
 runtime-version: '27.0'
 sdk: com.oculusdesktop.Sdk
+# cargo and rustc; the Oculus SDK has no Rust of its own
+sdk-extensions:
+  - org.fedoraproject.Sdk.Extension.rust-stable
 command: com.oculusdesktop.quill
 
 finish-args:
@@ -15,6 +18,7 @@ finish-args:
   # No broad filesystem access: documents are opened and saved through the file chooser portal.
 
 build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
   env:
     CARGO_HOME: /run/build/quill/cargo
     CARGO_NET_OFFLINE: 'true'

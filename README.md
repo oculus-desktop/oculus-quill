@@ -16,7 +16,7 @@ ninja -C build
 Flatpak (needs `com.oculusdesktop.Sdk//27.0` and `flatpak-builder`):
 
 ```
-flatpak-builder --user --install --force-clean build-flatpak com.oculusdesktop.quill.yml
+flatpak-builder --user --install --install-deps-from=oculus --force-clean build-flatpak com.oculusdesktop.quill.yml
 ```
 
 The engine builds offline from `cargo-sources.json`. Regenerate it whenever `engine/Cargo.lock` changes, using
