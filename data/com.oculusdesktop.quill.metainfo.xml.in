@@ -87,6 +87,19 @@
   </developer>
 
   <releases>
+    <release version="0.4.0" date="2026-12-17">
+      <description>
+        <p>New design and formatting tools:</p>
+        <ul>
+          <li>Insert › WordArt and Format WordArt, with styles and text warps</li>
+          <li>Set As Default for fonts, paragraphs, styles and page setup, with Reset Default Formatting in Preferences</li>
+          <li>Format Object size and Table Properties dialogs</li>
+          <li>The accessibility checker jumps to each problem</li>
+          <li>Saving a password-protected document in a format that can't keep the password now explains what to do</li>
+          <li>Modify Style no longer fails when you change underline</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.3.1" date="2026-12-17">
       <description>
         <p>Internal: shares more code with Cellmere (startup, recovery, printing and styling). No visible changes.</p>
