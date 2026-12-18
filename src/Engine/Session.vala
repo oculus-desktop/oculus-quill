@@ -44,47 +44,15 @@ public class Quill.Engine.Session : Object {
 
     private delegate void JobFunc (QuillEngine.Session handle);
 
-    private class Job {
-        public JobFunc? func;
-        public bool quit;
-
-        public Job (owned JobFunc? func, bool quit = false) {
-            this.func = (owned) func;
-            this.quit = quit;
-        }
+    /** The engine handle, wrapped so the worker can own and free it on its own thread. */
+    private class Handle : Object {
+        public QuillEngine.Session engine = new QuillEngine.Session ();
     }
 
-    private AsyncQueue<Job> queue = new AsyncQueue<Job> ();
-    private Thread<void*>? worker;
-
-    construct {
-        worker = new Thread<void*> ("quill-engine", run_worker);
-    }
-
-    private void* run_worker () {
-        // Created, used and freed on this thread only.
-        var handle = new QuillEngine.Session ();
-        while (true) {
-            var job = queue.pop ();
-            if (job.quit) {
-                break;
-            }
-            job.func (handle);
-        }
-        return null;
-    }
-
-    public override void dispose () {
-        if (worker != null) {
-            queue.push (new Job (null, true));
-            worker.join ();
-            worker = null;
-        }
-        base.dispose ();
-    }
+    private OculusCraft.Worker worker = new OculusCraft.Worker ("quill-engine", () => new Handle ());
 
     private void submit (owned JobFunc func) {
-        queue.push (new Job ((owned) func));
+        worker.submit ((handle) => func (((Handle) handle).engine));
     }
 
     /**

@@ -12,6 +12,7 @@ use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 
+use oculus_craft_ffi::ffi::panic_message;
 use serde_json::{json, Value};
 use wordcraft_engine::render::{render_page, RenderOptions};
 use wordcraft_engine::{io, Region, Session};
@@ -82,13 +83,6 @@ impl QeSession {
         let bytes: Vec<u8> = msg.into().into_iter().filter(|b| *b != 0).collect();
         self.error = CString::new(bytes).ok();
     }
-}
-
-fn panic_message(p: &Box<dyn std::any::Any + Send>) -> String {
-    p.downcast_ref::<&str>()
-        .map(|s| (*s).to_owned())
-        .or_else(|| p.downcast_ref::<String>().cloned())
-        .unwrap_or_else(|| "internal engine error".to_owned())
 }
 
 #[no_mangle]

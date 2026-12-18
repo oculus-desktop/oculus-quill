@@ -2,3 +2,4 @@ build/
 engine/target/
 .render/
 subprojects/oculus-craft
+.flatpak-builder/

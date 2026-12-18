@@ -43,7 +43,6 @@ app_sources = files(
     'src/Printing.vala',
     'src/Speech.vala',
     'src/ReadAloud.vala',
-    'src/Recovery.vala',
     'src/Widgets/DocumentView.vala',
     'src/Widgets/FormatBar.vala',
     'src/Widgets/Ruler.vala',

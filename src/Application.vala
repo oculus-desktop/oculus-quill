@@ -3,46 +3,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-public class Quill.Application : Gtk.Application {
+public class Quill.Application : OculusCraft.Application {
     public static GLib.Settings settings;
-
-    public Application () {
-        Object (
-            application_id: "com.oculusdesktop.quill",
-            flags: ApplicationFlags.HANDLES_OPEN
-        );
-        add_main_option ("new-document", 'n', OptionFlags.NONE, OptionArg.NONE,
-            _("Start a new document"), null);
-    }
-
-    private bool new_document_requested = false;
-
-    protected override int handle_local_options (VariantDict options) {
-        if (!options.contains ("new-document")) {
-            return -1;
-        }
-        try {
-            register (null);
-        } catch (Error e) {
-            warning ("register: %s", e.message);
-            return -1;
-        }
-        if (is_remote) {
-            // Quill is already running: ask it to make the document, then leave.
-            activate_action ("new-document", null);
-            return 0;
-        }
-        // First instance: carry on starting up, and make the document when activated.
-        new_document_requested = true;
-        return -1;
-    }
-
-    /** Tooltip markup with the accelerators currently bound to `action`, e.g. "Save  Ctrl+S". */
-    public static string accel_tooltip (string action, string label) {
-        var app = GLib.Application.get_default () as Gtk.Application;
-        var accels = app != null ? app.get_accels_for_action (action) : new string[0];
-        return Granite.markup_accel_tooltip (accels, label);
-    }
+    public static OculusCraft.Recovery recovery;
 
     static construct {
         settings = new Settings ("com.oculusdesktop.quill");
@@ -50,36 +13,19 @@ public class Quill.Application : Gtk.Application {
         GLib.Intl.bindtextdomain (GETTEXT_PACKAGE, LOCALEDIR);
         GLib.Intl.bind_textdomain_codeset (GETTEXT_PACKAGE, "UTF-8");
         GLib.Intl.textdomain (GETTEXT_PACKAGE);
+        recovery = new OculusCraft.Recovery ("quill", _("Untitled Document"), { "docx" });
     }
 
-    protected override void startup () {
-        base.startup ();
-        Granite.init ();
-        Adw.init ();
+    public Application () {
+        base ("com.oculusdesktop.quill", _("Start a new document"));
+    }
+
+    protected override OculusCraft.AppWindow create_window () {
+        return new MainWindow (this);
+    }
+
+    protected override void configure () {
         Style.load ();
-
-        var quit_action = new SimpleAction ("quit", null);
-        // Close the windows rather than quitting outright, so each can ask about unsaved changes.
-        quit_action.activate.connect (() => {
-            foreach (var window in get_windows ()) {
-                window.close ();
-            }
-        });
-        add_action (quit_action);
-
-        var new_document = new SimpleAction ("new-document", null);
-        new_document.activate.connect (() => {
-            var win = find_window ();
-            if (win == null) {
-                win = new MainWindow (this);
-                win.start_new ();
-                win.present ();
-            } else {
-                win.activate_action ("new", null);
-                win.present ();
-            }
-        });
-        add_action (new_document);
         set_accels_for_action ("app.quit", { "<Control>q" });
         set_accels_for_action ("win.new", { "<Control>n" });
         set_accels_for_action ("win.new-from-template", { "<Control><Shift>n" });
@@ -121,58 +67,5 @@ public class Quill.Application : Gtk.Application {
         set_accels_for_action ("win.zoom-in", { "<Control>plus", "<Control>equal", "<Control>KP_Add" });
         set_accels_for_action ("win.zoom-out", { "<Control>minus", "<Control>KP_Subtract" });
         set_accels_for_action ("win.zoom-reset", { "<Control>0", "<Control>KP_0" });
-    }
-
-    private bool recovery_offered = false;
-
-    /**
-     * The window a request from outside (a launcher, a second instance) should use. A window that is
-     * not focused is not `active_window`, so look through all of them: prefer the active one, then one
-     * still on its welcome screen, then any. Without this a launch from the dock opened a second window
-     * next to the welcome screen.
-     */
-    private MainWindow? find_window () {
-        var active = active_window as MainWindow;
-        if (active != null) {
-            return active;
-        }
-        MainWindow? any = null;
-        foreach (var window in get_windows ()) {
-            var candidate = window as MainWindow;
-            if (candidate == null) {
-                continue;
-            }
-            if (candidate.is_blank) {
-                return candidate;
-            }
-            any = any ?? candidate;
-        }
-        return any;
-    }
-
-    protected override void activate () {
-        var win = find_window ();
-        if (win == null) {
-            win = new MainWindow (this);
-            if (new_document_requested) {
-                win.start_new ();
-            }
-        } else if (new_document_requested) {
-            win.activate_action ("new", null);
-        }
-        new_document_requested = false;
-        win.present ();
-        if (!recovery_offered) {
-            recovery_offered = true;
-            win.offer_recovery ();
-        }
-    }
-
-    protected override void open (File[] files, string hint) {
-        activate ();
-        var win = find_window ();
-        foreach (var file in files) {
-            win.open_file (file);
-        }
     }
 }

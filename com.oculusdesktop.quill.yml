@@ -31,10 +31,11 @@ modules:
         path: .
         skip:
           - subprojects/oculus-craft   # a development symlink; the real checkout is the next source
-      # liboculuscraft (shared dialogs and helpers), built by meson as a subproject. Switch to a git source
-      # (url https://github.com/oculus-desktop/oculus-craft.git, pinned commit) once the repository is published.
-      - type: dir
-        path: ../oculus-craft
+      # liboculuscraft (shared dialogs and helpers), built by meson as a subproject. Pinned to a commit: bump
+      # it together with any change to the API the app uses.
+      - type: git
+        url: https://github.com/oculus-desktop/oculus-craft.git
+        commit: 84e45c536bf763aea2665619f1bc4a77910c700e
         dest: subprojects/oculus-craft
       # Offline crates and git checkouts for the engine. Regenerate whenever engine/Cargo.lock changes:
       #   flatpak-cargo-generator.py engine/Cargo.lock -o cargo-sources.json

@@ -911,11 +911,11 @@ public class Quill.DocumentView : Gtk.Box {
         search_status.add_css_class ("numeric");
 
         var previous = new Gtk.Button.from_icon_name ("go-up-symbolic") {
-            tooltip_markup = Application.accel_tooltip ("win.find-previous", _("Previous Match"))
+            tooltip_markup = OculusCraft.Application.accel_tooltip ("win.find-previous", _("Previous Match"))
         };
         previous.update_property (Gtk.AccessibleProperty.LABEL, _("Previous Match"), -1);
         var next = new Gtk.Button.from_icon_name ("go-down-symbolic") {
-            tooltip_markup = Application.accel_tooltip ("win.find-next", _("Next Match"))
+            tooltip_markup = OculusCraft.Application.accel_tooltip ("win.find-next", _("Next Match"))
         };
         next.update_property (Gtk.AccessibleProperty.LABEL, _("Next Match"), -1);
         search_entry.update_property (Gtk.AccessibleProperty.LABEL, _("Find in Document"), -1);
@@ -940,7 +940,7 @@ public class Quill.DocumentView : Gtk.Box {
 
         replace_toggle = new Gtk.ToggleButton () {
             icon_name = "edit-find-replace-symbolic",
-            tooltip_markup = Application.accel_tooltip ("win.replace", _("Find and Replace"))
+            tooltip_markup = OculusCraft.Application.accel_tooltip ("win.replace", _("Find and Replace"))
         };
         replace_toggle.update_property (Gtk.AccessibleProperty.LABEL, _("Find and Replace"), -1);
 

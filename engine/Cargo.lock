@@ -1998,6 +1998,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "oculus-craft-ffi"
+version = "0.1.0"
+source = "git+https://github.com/oculus-desktop/oculus-craft?rev=84e45c536bf763aea2665619f1bc4a77910c700e#84e45c536bf763aea2665619f1bc4a77910c700e"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2158,6 +2166,7 @@ dependencies = [
 name = "quill-engine"
 version = "0.1.0"
 dependencies = [
+ "oculus-craft-ffi",
  "serde_json",
  "wordcraft-engine",
 ]

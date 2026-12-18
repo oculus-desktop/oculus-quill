@@ -6,40 +6,15 @@
 //! file itself works. So for those files the document is first saved to a private staging file and
 //! its bytes are then written into the destination, keeping the old bytes to put back on failure.
 
-use std::ffi::{c_char, c_void, CString};
-use std::io::Write;
-use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use oculus_craft_ffi::portal::{is_online_account, unsupported, write_into};
 use serde_json::{json, Value};
 use wordcraft_engine::{io, CmdError, Session};
 
 /// Commands that write a file at `path` (or, for Save, at the document's own path).
 const WRITERS: [&str; 3] = ["file.save", "file.saveAs", "file.exportPdf"];
-
-extern "C" {
-    fn getxattr(path: *const c_char, name: *const c_char, value: *mut c_void, size: usize) -> isize;
-}
-
-/// Where the document portal says `path` really lives, if it is a portal file.
-fn host_path(path: &Path) -> Option<Vec<u8>> {
-    let path = CString::new(path.as_os_str().as_bytes()).ok()?;
-    let name = CString::new("user.document-portal.host-path").ok()?;
-    let mut buf = vec![0u8; 4096];
-    // SAFETY: both strings are NUL-terminated and `buf` is writable for the length passed.
-    let n = unsafe { getxattr(path.as_ptr(), name.as_ptr(), buf.as_mut_ptr().cast(), buf.len()) };
-    buf.truncate(usize::try_from(n).ok()?);
-    Some(buf)
-}
-
-fn is_online_account(path: &Path) -> bool {
-    host_path(path).is_some_and(|p| p.windows(6).any(|w| w == b"/gvfs/"))
-}
-
-fn unsupported(error: &CmdError) -> bool {
-    error.to_string().contains("(os error 95)")
-}
 
 /// `Session::run`, saving through a staging file where the destination needs it.
 pub fn run(session: &mut Session, command: &str, params: &Value) -> Result<Value, CmdError> {
@@ -53,7 +28,7 @@ pub fn run(session: &mut Session, command: &str, params: &Value) -> Result<Value
     }
     match session.run(command, params) {
         // A new file picked in the Save dialog has nothing to ask yet; the refusal says it.
-        Err(e) if unsupported(&e) => run_staged(session, command, params, &target),
+        Err(e) if unsupported(&e.to_string()) => run_staged(session, command, params, &target),
         result => result,
     }
 }
@@ -88,25 +63,6 @@ pub fn run_staged(session: &mut Session, command: &str, params: &Value, target: 
         Err(_) => (session.path, session.disk_stamp, session.dirty) = before,
     }
     result
-}
-
-/// Replaces the contents of `target` in place, putting the old contents back if that fails.
-fn write_into(target: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let old = match std::fs::read(target) {
-        Ok(old) => Some(old),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(e) => return Err(e),
-    };
-    let write = |bytes: &[u8]| {
-        let mut file = std::fs::File::create(target)?;
-        file.write_all(bytes)?;
-        file.sync_all()
-    };
-    write(bytes).inspect_err(|_| {
-        if let Some(old) = &old {
-            let _ = write(old);
-        }
-    })
 }
 
 #[cfg(test)]

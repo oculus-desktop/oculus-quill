@@ -7,6 +7,12 @@
     },
     {
         "type": "git",
+        "url": "https://github.com/oculus-desktop/oculus-craft",
+        "commit": "84e45c536bf763aea2665619f1bc4a77910c700e",
+        "dest": "flatpak-cargo/git/oculus-craft-84e45c5"
+    },
+    {
+        "type": "git",
         "url": "https://github.com/storytold/wordcraft",
         "commit": "261c6192c03d90fe6de6ca2ccd4beae37f865159",
         "dest": "flatpak-cargo/git/wordcraft-261c619"
@@ -2778,6 +2784,24 @@
         "dest-filename": ".cargo-checksum.json"
     },
     {
+        "type": "shell",
+        "commands": [
+            "cp -r --reflink=auto \"flatpak-cargo/git/oculus-craft-84e45c5/rust\" \"cargo/vendor/oculus-craft-ffi\""
+        ]
+    },
+    {
+        "type": "inline",
+        "contents": "[package]\nname = \"oculus-craft-ffi\"\nversion = \"0.1.0\"\nedition = \"2024\"\nlicense = \"GPL-3.0-or-later\"\npublish = false\ndescription = \"Helpers shared by the Quill and Cellmere engine bridges: C-string and panic plumbing, and saving through the document portal\"\n\n[dependencies]\nserde_json = \"1\"\n",
+        "dest": "cargo/vendor/oculus-craft-ffi",
+        "dest-filename": "Cargo.toml"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": null, \"files\": {}}",
+        "dest": "cargo/vendor/oculus-craft-ffi",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
         "type": "archive",
         "archive-type": "tar-gzip",
         "url": "https://static.crates.io/crates/once_cell/once_cell-1.21.4.crate",
@@ -5052,7 +5076,7 @@
     },
     {
         "type": "inline",
-        "contents": "[source.vendored-sources]\ndirectory = \"cargo/vendor\"\n\n[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.\"https://github.com/storytold/craft-libs\"]\ngit = \"https://github.com/storytold/craft-libs\"\nreplace-with = \"vendored-sources\"\nrev = \"21804e1e7e523b7d17d6ad6b80d401eee3e14320\"\n\n[source.\"https://github.com/storytold/wordcraft\"]\ngit = \"https://github.com/storytold/wordcraft\"\nreplace-with = \"vendored-sources\"\nrev = \"261c6192c03d90fe6de6ca2ccd4beae37f865159\"\n",
+        "contents": "[source.vendored-sources]\ndirectory = \"cargo/vendor\"\n\n[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.\"https://github.com/storytold/craft-libs\"]\ngit = \"https://github.com/storytold/craft-libs\"\nreplace-with = \"vendored-sources\"\nrev = \"21804e1e7e523b7d17d6ad6b80d401eee3e14320\"\n\n[source.\"https://github.com/oculus-desktop/oculus-craft\"]\ngit = \"https://github.com/oculus-desktop/oculus-craft\"\nreplace-with = \"vendored-sources\"\nrev = \"84e45c536bf763aea2665619f1bc4a77910c700e\"\n\n[source.\"https://github.com/storytold/wordcraft\"]\ngit = \"https://github.com/storytold/wordcraft\"\nreplace-with = \"vendored-sources\"\nrev = \"261c6192c03d90fe6de6ca2ccd4beae37f865159\"\n",
         "dest": "cargo",
         "dest-filename": "config"
     }

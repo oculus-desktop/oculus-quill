@@ -375,7 +375,7 @@ public class Quill.FormatBar : Gtk.Box {
         var button = new Gtk.ToggleButton () {
             css_classes = { "flat" },
             focus_on_click = false,
-            tooltip_markup = action != null ? Application.accel_tooltip (action, label) : label
+            tooltip_markup = action != null ? OculusCraft.Application.accel_tooltip (action, label) : label
         };
         if (icon != null) {
             button.icon_name = icon;
@@ -397,7 +397,7 @@ public class Quill.FormatBar : Gtk.Box {
         var button = new Gtk.Button.from_icon_name (icon) {
             css_classes = { "flat" },
             focus_on_click = false,
-            tooltip_markup = action != null ? Application.accel_tooltip (action, label) : label
+            tooltip_markup = action != null ? OculusCraft.Application.accel_tooltip (action, label) : label
         };
         button.update_property (Gtk.AccessibleProperty.LABEL, label, -1);
         button.clicked.connect (() => command (engine_command, null));

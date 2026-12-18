@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-public class Quill.MainWindow : Gtk.ApplicationWindow {
+public class Quill.MainWindow : OculusCraft.AppWindow {
     private Engine.Session session;
     public DocumentView document_view { get; private set; }
     private NavigationPane navigation_pane;
@@ -16,7 +16,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
     private static Gtk.Button toolbar_button (string icon, string action, string label) {
         var button = new Gtk.Button () {
             child = new Gtk.Image.from_icon_name (icon) { icon_size = Gtk.IconSize.LARGE },
-            tooltip_markup = Application.accel_tooltip (action, label),
+            tooltip_markup = OculusCraft.Application.accel_tooltip (action, label),
             action_name = action
         };
         button.update_property (Gtk.AccessibleProperty.LABEL, label, -1);
@@ -53,10 +53,10 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
     private SimpleAction save_as_action;
     private SimpleAction export_action;
     private bool close_confirmed = false;
-    private string recovery_id = Recovery.new_id ();
+    private string recovery_id = Application.recovery.new_id ();
     private uint autosave_source = 0;
     private uint64 autosaved_revision = 0;
-    private Recovery.Entry? pending_recovery = null;
+    private OculusCraft.Recovery.Entry? pending_recovery = null;
     private string? recovered_name = null;
     private string? lossy_confirmed_path = null;
     private bool busy_saving = false;
@@ -107,7 +107,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         };
 
         var find_button = new Gtk.Button.from_icon_name ("edit-find-symbolic") {
-            tooltip_markup = Application.accel_tooltip ("win.find", _("Find…")),
+            tooltip_markup = OculusCraft.Application.accel_tooltip ("win.find", _("Find…")),
             action_name = "win.find"
         };
 
@@ -220,7 +220,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
                 Source.remove (autosave_source);
                 autosave_source = 0;
             }
-            Recovery.discard (recovery_id);
+            Application.recovery.discard (recovery_id);
             Application.settings.set_boolean ("window-maximized", maximized);
             if (!maximized) {
                 Application.settings.set_int ("window-width", default_width);
@@ -785,16 +785,16 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
 
         var zoom_out = new Gtk.Button.from_icon_name ("zoom-out-symbolic") {
             action_name = "win.zoom-out",
-            tooltip_markup = Application.accel_tooltip ("win.zoom-out", _("Zoom Out"))
+            tooltip_markup = OculusCraft.Application.accel_tooltip ("win.zoom-out", _("Zoom Out"))
         };
         zoom_percent = new Gtk.Button.with_label ("100%") {
             action_name = "win.zoom-reset",
-            tooltip_markup = Application.accel_tooltip ("win.zoom-reset", _("Reset Zoom"))
+            tooltip_markup = OculusCraft.Application.accel_tooltip ("win.zoom-reset", _("Reset Zoom"))
         };
         zoom_percent.add_css_class (Granite.CssClass.NUMERIC);
         var zoom_in = new Gtk.Button.from_icon_name ("zoom-in-symbolic") {
             action_name = "win.zoom-in",
-            tooltip_markup = Application.accel_tooltip ("win.zoom-in", _("Zoom In"))
+            tooltip_markup = OculusCraft.Application.accel_tooltip ("win.zoom-in", _("Zoom In"))
         };
         var fit_width = new Gtk.Button.from_icon_name ("zoom-fit-best-symbolic") {
             action_name = "win.zoom-fit-width",
@@ -860,7 +860,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
     }
 
     /** True while the window shows the welcome screen and nothing is loading. */
-    public bool is_blank {
+    public override bool is_blank {
         get { return document_view.page_count == 0 && !opening && stack.visible_child_name == "welcome"; }
     }
 
@@ -928,6 +928,10 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
     }
 
     /** Starts an untitled document in this window (null template: blank). */
+    public override void start_blank () {
+        start_new ();
+    }
+
     public void start_new (string? template = null) {
         if (opening) {
             return;
@@ -1041,7 +1045,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         add_action (new_window);
     }
 
-    public void open_file (File file) {
+    public override void open_file (File file) {
         open_checked.begin (file);
     }
 
@@ -1110,9 +1114,9 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         var state = document_view.edit_state;
         undo_action.set_enabled (state != null && state.can_undo);
         redo_action.set_enabled (state != null && state.can_redo);
-        undo_button.tooltip_markup = Application.accel_tooltip ("win.undo",
+        undo_button.tooltip_markup = OculusCraft.Application.accel_tooltip ("win.undo",
             state != null && state.undo_label != null ? _("Undo %s").printf (state.undo_label) : _("Undo"));
-        redo_button.tooltip_markup = Application.accel_tooltip ("win.redo",
+        redo_button.tooltip_markup = OculusCraft.Application.accel_tooltip ("win.redo",
             state != null && state.redo_label != null ? _("Redo %s").printf (state.redo_label) : _("Redo"));
         save_action.set_enabled (state != null);
         save_as_action.set_enabled (state != null);
@@ -1303,28 +1307,28 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         var revision = state.revision;
         var b = new Json.Builder ();
         b.begin_object ()
-            .set_member_name ("path").add_string_value (Recovery.document_path (recovery_id))
+            .set_member_name ("path").add_string_value (Application.recovery.document_path (recovery_id))
             .set_member_name ("copy").add_boolean_value (true)
             .end_object ();
         var result = yield document_view.run ("file.saveAs", Json.to_string (b.get_root (), false), false);
         if (result.ok) {
             autosaved_revision = revision;
-            Recovery.write_info (recovery_id, display_name ());
+            Application.recovery.write_info (recovery_id, display_name ());
         } else {
             debug ("Autosave failed: %s", result.error ?? "unknown error");
         }
     }
 
     /** Opens a document left behind by a session that did not finish; Save asks where to keep it. */
-    public void recover (Recovery.Entry entry) {
+    public void recover (OculusCraft.Recovery.Entry entry) {
         pending_recovery = entry;
         recovery_id = entry.id;
-        start_open (File.new_for_path (Recovery.document_path (entry.id)));
+        start_open (File.new_for_path (entry.path));
     }
 
     /** Offers back documents from a session that did not finish. */
-    public void offer_recovery () {
-        var entries = Recovery.pending ();
+    public override void offer_recovery () {
+        var entries = Application.recovery.pending ();
         if (entries.length == 0) {
             return;
         }
@@ -1344,7 +1348,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         dialog.response.connect ((response) => {
             if (response == "discard") {
                 foreach (var entry in entries) {
-                    Recovery.discard (entry.id);
+                    Application.recovery.discard (entry.id);
                 }
             } else if (response == "recover") {
                 var first = true;
@@ -1472,7 +1476,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             show_save_error (document_name, result.error);
             return false;
         }
-        Recovery.discard (recovery_id);
+        Application.recovery.discard (recovery_id);
         return true;
     }
 
@@ -1509,7 +1513,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         document_name = Path.get_basename (path);
         recovered_name = null;
         autosaved_revision = 0;
-        Recovery.discard (recovery_id);
+        Application.recovery.discard (recovery_id);
         remember (path);
         update_title ();
         return true;
