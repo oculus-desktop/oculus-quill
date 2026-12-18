@@ -12,7 +12,7 @@ use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 
-use oculus_craft_ffi::ffi::panic_message;
+use oculus_craft_ffi::ffi::{panic_message, Slot};
 use serde_json::{json, Value};
 use wordcraft_engine::render::{render_page, RenderOptions};
 use wordcraft_engine::{io, Region, Session};
@@ -28,10 +28,11 @@ pub const QE_EPANIC: i32 = 3;
 pub struct QeSession {
     session: Session,
     path: Option<String>,
-    error: Option<CString>,
-    /// JSON result of the last successful `qe_session_run`.
-    result: Option<CString>,
+    /// The last error, and the JSON result of the last successful `qe_session_run`.
+    slot: Slot,
 }
+
+oculus_craft_ffi::handle_exports!(QeSession, free: qe_session_free, error: qe_session_error, result: qe_session_result, string_free: qe_string_free);
 
 /// A rendered page: premultiplied RGBA8, row-major, `width * 4` bytes per row.
 pub struct QeImage {
@@ -80,8 +81,7 @@ fn new_blank_session() -> Session {
 
 impl QeSession {
     fn set_error(&mut self, msg: impl Into<Vec<u8>>) {
-        let bytes: Vec<u8> = msg.into().into_iter().filter(|b| *b != 0).collect();
-        self.error = CString::new(bytes).ok();
+        self.slot.fail(msg);
     }
 }
 
@@ -96,19 +96,9 @@ pub extern "C" fn qe_session_new() -> *mut QeSession {
     catch_unwind(|| {
         // The Normal template and region paper come from the session itself (0.21: `blank_document` is private).
         let session = new_blank_session();
-        Box::into_raw(Box::new(QeSession { session, path: None, error: None, result: None }))
+        Box::into_raw(Box::new(QeSession { session, path: None, slot: Slot::default() }))
     })
     .unwrap_or(std::ptr::null_mut())
-}
-
-/// # Safety
-/// `session` must come from `qe_session_new` and not be used afterwards.
-#[no_mangle]
-pub unsafe extern "C" fn qe_session_free(session: *mut QeSession) {
-    if !session.is_null() {
-        // A panic while dropping must not unwind into C.
-        let _ = catch_unwind(AssertUnwindSafe(|| drop(Box::from_raw(session))));
-    }
 }
 
 /// Open `path`, replacing the session's document. Returns a `QE_*` code. On failure the previous
@@ -127,7 +117,7 @@ pub unsafe extern "C" fn qe_session_open(session: *mut QeSession, path: *const c
         q.set_error("path is not valid UTF-8");
         return QE_EINVAL;
     };
-    q.error = None;
+    q.slot.clear_error();
     let result = catch_unwind(AssertUnwindSafe(|| io::open_path_in(Path::new(path_str), None, &system_region())));
     match result {
         Ok(Ok((doc, _encrypted))) => {
@@ -167,7 +157,7 @@ pub unsafe extern "C" fn qe_session_new_document(session: *mut QeSession, templa
             }
         }
     };
-    q.error = None;
+    q.slot.clear_error();
     let result = catch_unwind(AssertUnwindSafe(|| match name {
         "blank" | "" => Some({ let mut p = new_session(wordcraft_engine::doc::Document::new()); p.normal_document() }),
         "sample" => Some(wordcraft_engine::sample::sample_document()),
@@ -191,15 +181,6 @@ pub unsafe extern "C" fn qe_session_new_document(session: *mut QeSession, templa
             QE_EPANIC
         }
     }
-}
-
-/// The last error message, or NULL. Owned by the session; valid until the next call on it.
-///
-/// # Safety
-/// `session` must be valid.
-#[no_mangle]
-pub unsafe extern "C" fn qe_session_error(session: *const QeSession) -> *const c_char {
-    session.as_ref().and_then(|q| q.error.as_deref()).map_or(std::ptr::null(), CStr::as_ptr)
 }
 
 /// The path of the open document as given to `qe_session_open`, or NULL. Free with `qe_string_free`.
@@ -289,8 +270,7 @@ pub unsafe extern "C" fn qe_session_render_page(session: *mut QeSession, page: i
 #[no_mangle]
 pub unsafe extern "C" fn qe_session_run(session: *mut QeSession, command: *const c_char, params: *const c_char) -> i32 {
     let Some(q) = session.as_mut() else { return QE_EINVAL };
-    q.error = None;
-    q.result = None;
+    q.slot.clear();
     if command.is_null() {
         q.set_error("no command given");
         return QE_EINVAL;
@@ -329,7 +309,7 @@ pub unsafe extern "C" fn qe_session_run(session: *mut QeSession, command: *const
             *g = Some(path.clone());
         }
         q.session.user_dict_path = Some(path);
-        q.result = CString::new("{}").ok();
+        q.slot.succeed(&json!({}));
         return QE_OK;
     }
     if command == "quill.selectObjectAt" {
@@ -339,7 +319,7 @@ pub unsafe extern "C" fn qe_session_run(session: *mut QeSession, command: *const
         let result = catch_unwind(AssertUnwindSafe(|| select_object_at(&mut q.session, page, x, y)));
         return match result {
             Ok(hit) => {
-                q.result = CString::new(json!({ "object": hit }).to_string()).ok();
+                q.slot.succeed(&json!({ "object": hit }));
                 QE_OK
             }
             Err(p) => {
@@ -364,7 +344,7 @@ pub unsafe extern "C" fn qe_session_run(session: *mut QeSession, command: *const
 
     match catch_unwind(AssertUnwindSafe(|| cloud_save::run(&mut q.session, command, &params))) {
         Ok(Ok(value)) => {
-            q.result = CString::new(value.to_string()).ok();
+            q.slot.succeed(&value);
             QE_OK
         }
         Ok(Err(e)) => {
@@ -376,16 +356,6 @@ pub unsafe extern "C" fn qe_session_run(session: *mut QeSession, command: *const
             QE_EPANIC
         }
     }
-}
-
-/// JSON result of the last successful `qe_session_run`, or NULL. Owned by the session; valid until
-/// the next call on it.
-///
-/// # Safety
-/// `session` must be valid.
-#[no_mangle]
-pub unsafe extern "C" fn qe_session_result(session: *const QeSession) -> *const c_char {
-    session.as_ref().and_then(|q| q.result.as_deref()).map_or(std::ptr::null(), CStr::as_ptr)
 }
 
 /// Snapshot of what the UI needs after a command: revision, dirty flag, undo/redo availability,
@@ -615,15 +585,6 @@ pub unsafe extern "C" fn qe_image_len(image: *const QeImage) -> usize {
 pub unsafe extern "C" fn qe_image_free(image: *mut QeImage) {
     if !image.is_null() {
         drop(Box::from_raw(image));
-    }
-}
-
-/// # Safety
-/// `s` must come from this library.
-#[no_mangle]
-pub unsafe extern "C" fn qe_string_free(s: *mut c_char) {
-    if !s.is_null() {
-        drop(CString::from_raw(s));
     }
 }
 

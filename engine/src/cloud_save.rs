@@ -7,9 +7,8 @@
 //! its bytes are then written into the destination, keeping the old bytes to put back on failure.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
-use oculus_craft_ffi::portal::{is_online_account, unsupported, write_into};
+use oculus_craft_ffi::portal::{Route, save_route, staged_write};
 use serde_json::{json, Value};
 use wordcraft_engine::{io, CmdError, Session};
 
@@ -23,39 +22,28 @@ pub fn run(session: &mut Session, command: &str, params: &Value) -> Result<Value
         .then(|| params.get("path").and_then(Value::as_str).map(PathBuf::from).or_else(|| session.path.clone()))
         .flatten();
     let Some(target) = target else { return session.run(command, params) };
-    if is_online_account(&target) {
-        return run_staged(session, command, params, &target);
-    }
-    match session.run(command, params) {
-        // A new file picked in the Save dialog has nothing to ask yet; the refusal says it.
-        Err(e) if unsupported(&e.to_string()) => run_staged(session, command, params, &target),
-        result => result,
-    }
+    // A new file picked in the Save dialog has nothing to ask yet; a refusal says so.
+    save_route(&target, |route| match route {
+        Route::Normal => session.run(command, params),
+        Route::InPlace => run_staged(session, command, params, &target),
+    })
 }
 
 /// Runs `command` against a staging file of the same name, then writes it into `target`.
 pub fn run_staged(session: &mut Session, command: &str, params: &Value, target: &Path) -> Result<Value, CmdError> {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let failed = |e: std::io::Error| CmdError::Failed(format!("{}: {e}", target.display()));
-    let name = target.file_name().ok_or_else(|| CmdError::Failed("a save needs a file name".into()))?;
-    let dir = std::env::temp_dir().join(format!("quill-save-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
-    std::fs::create_dir_all(&dir).map_err(failed)?;
-    let staged = dir.join(name);
-
     let before = (session.path.clone(), session.disk_stamp, session.dirty);
-    let mut params = if params.is_object() { params.clone() } else { json!({}) };
-    params["path"] = json!(staged.to_string_lossy());
-    // Save without a path means the document's own file, which the staging copy now stands in for.
-    let command = if command == "file.save" { "file.saveAs" } else { command };
-    let result = session.run(command, &params).and_then(|value| {
-        let bytes = std::fs::read(&staged).map_err(failed)?;
-        write_into(target, &bytes).map_err(failed)?;
-        Ok(value)
+    let mut staged_path = None;
+    let result = staged_write(target, "quill-save", CmdError::Failed, |staged| {
+        let mut params = if params.is_object() { params.clone() } else { json!({}) };
+        params["path"] = json!(staged.to_string_lossy());
+        // Save without a path means the document's own file, which the staging copy now stands in for.
+        let command = if command == "file.save" { "file.saveAs" } else { command };
+        staged_path = Some(staged.to_path_buf());
+        session.run(command, &params)
     });
-    let _ = std::fs::remove_dir_all(&dir);
 
     match &result {
-        Ok(_) if session.path.as_deref() == Some(staged.as_path()) => {
+        Ok(_) if session.path.as_deref() == staged_path.as_deref() => {
             session.path = Some(target.to_path_buf());
             session.disk_stamp = io::file_stamp(target);
         }

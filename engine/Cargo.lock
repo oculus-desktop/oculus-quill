@@ -2000,7 +2000,7 @@ dependencies = [
 [[package]]
 name = "oculus-craft-ffi"
 version = "0.1.0"
-source = "git+https://github.com/oculus-desktop/oculus-craft?rev=84e45c536bf763aea2665619f1bc4a77910c700e#84e45c536bf763aea2665619f1bc4a77910c700e"
+source = "git+https://github.com/oculus-desktop/oculus-craft?rev=d52c0e00141cfa7178b5fff5a848e08c1fb71c0c#d52c0e00141cfa7178b5fff5a848e08c1fb71c0c"
 dependencies = [
  "serde_json",
 ]
