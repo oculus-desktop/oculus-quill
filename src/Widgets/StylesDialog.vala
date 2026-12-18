@@ -273,8 +273,9 @@ namespace Quill.StylesDialog {
             target = o.get_string_member_with_default ("id", name);
         }
         var chr = new StringBuilder ();
-        chr.append ("{\"bold\":%s,\"italic\":%s,\"underline\":%s,\"size\":%s".printf (
-            bold ? "true" : "false", italic ? "true" : "false", underline ? "true" : "false", num (size)));
+        // Underline is a kind in the engine's property objects ("single", "none", …), not a flag.
+        chr.append ("{\"bold\":%s,\"italic\":%s,\"underline\":\"%s\",\"size\":%s".printf (
+            bold ? "true" : "false", italic ? "true" : "false", underline ? "single" : "none", num (size)));
         if (font != "") {
             chr.append (",\"font\":%s".printf (Json.to_string (new Json.Node.alloc ().init_string (font), false)));
         }

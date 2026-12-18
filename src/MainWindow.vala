@@ -320,6 +320,9 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
         var insert_shape = new SimpleAction ("insert-shape", null);
         insert_shape.activate.connect (() => InsertDialogs.shape (document_view, this));
         add_action (insert_shape);
+        var insert_word_art = new SimpleAction ("insert-word-art", null);
+        insert_word_art.activate.connect (() => InsertDialogs.word_art (document_view, this));
+        add_action (insert_word_art);
         var insert_chart = new SimpleAction ("insert-chart", null);
         insert_chart.activate.connect (() => InsertDialogs.chart (document_view, this));
         add_action (insert_chart);

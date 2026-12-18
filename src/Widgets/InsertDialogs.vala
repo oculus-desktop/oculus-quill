@@ -601,4 +601,41 @@ namespace Quill.InsertDialogs {
         dialog.present (parent);
         target.grab_focus ();
     }
+
+    /** Insert › WordArt: the shared gallery, with WordCraft's text effects and text warps. */
+    public void word_art (DocumentView view, Gtk.Widget parent) {
+        WordArtStyle[] styles = {
+            new WordArtStyle ("solid", _("Solid")) { fill = "#1f4e9c" },
+            new WordArtStyle ("outlined", _("Outlined")) { fill = "#ffffff", outline = "#1f4e9c", outline_width = 1.5 },
+            new WordArtStyle ("hollow", _("Hollow")) { fill = "#ffffff", outline = "#444444", outline_width = 1 },
+            new WordArtStyle ("gradient", _("Gradient")) { fill = "#3584e4", fill2 = "#1a2f6b" },
+            new WordArtStyle ("shadowed", _("Shadowed")) { fill = "#2f3a4f", shadow = "#9aa0a8" },
+            new WordArtStyle ("glowing", _("Glowing")) { fill = "#f5c211", outline = "#f9a825", outline_width = 0.75 },
+            new WordArtStyle ("reflected", _("Reflected")) { fill = "#1a2f6b", shadow = "#c4cbd8" },
+            new WordArtStyle ("sunset", _("Sunset")) { fill = "#f9a825", fill2 = "#d6336c" }
+        };
+        WordArtTransform[] warps = {
+            new WordArtTransform ("textArchUp", _("Arch Up")),
+            new WordArtTransform ("textArchDown", _("Arch Down")),
+            new WordArtTransform ("textCircle", _("Circle")),
+            new WordArtTransform ("textWave1", _("Wave")),
+            new WordArtTransform ("textSlantUp", _("Slant Up")),
+            new WordArtTransform ("textSlantDown", _("Slant Down")),
+            new WordArtTransform ("textInflate", _("Inflate")),
+            new WordArtTransform ("textDeflate", _("Deflate")),
+            new WordArtTransform ("textChevron", _("Chevron")),
+            new WordArtTransform ("textTriangle", _("Triangle"))
+        };
+        WordArtDialog.choose (parent, _("Insert WordArt"), styles, warps, _("Your text here"), (text, style, transform) => {
+            var b = new Json.Builder ();
+            b.begin_object ();
+            b.set_member_name ("text").add_string_value (text);
+            b.set_member_name ("style").add_string_value (style);
+            if (transform != null) {
+                b.set_member_name ("transform").add_string_value (transform);
+            }
+            b.end_object ();
+            view.run.begin ("insert.wordArt", Json.to_string (b.get_root (), false));
+        });
+    }
 }

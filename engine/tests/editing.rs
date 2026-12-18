@@ -916,3 +916,40 @@ fn accessible_text_shows_field_results_not_object_placeholders() {
     assert!(!text.contains('\u{FFFC}'), "placeholder left in {text:?}");
     assert!(text.contains('7'), "field result missing from {text:?}");
 }
+
+/// WordCraft 0.21 refuses unknown fields in property objects: every nested shape the UI sends must still go through.
+#[test]
+fn the_parameters_the_ui_sends_are_accepted() {
+    let s = Session::blank();
+    let styles = s.run("styles.create", json!({"name": "Callout"})).unwrap();
+    let id = styles["id"].as_str().unwrap_or("Callout").to_string();
+    // Manage Styles › Modify Style.
+    s.run("styles.modify", json!({
+        "style": id, "name": "Callout 2",
+        "chr": {"bold": true, "italic": false, "underline": "single", "size": 14.0, "font": "Inter", "color": "336699"},
+        "para": {"align": "center", "spaceBefore": 6.0, "spaceAfter": 12.0}
+    })).unwrap();
+    // Page Setup.
+    s.run("layout.size", json!({"name": "A4"})).unwrap();
+    s.run("layout.orientation", json!({"value": "landscape"})).unwrap();
+    s.run("layout.margins", json!({"top": 72.0, "bottom": 72.0, "left": 90.0, "right": 72.0})).unwrap();
+    s.run("layout.columns", json!({"count": 2, "space": 36.0, "separator": true})).unwrap();
+    // Set As Default, for this document only (the template store is the user's own).
+    s.run("layout.setDefault", json!({"scope": "document"})).unwrap();
+    s.run("design.setDefault", json!({"scope": "document"})).unwrap();
+    s.run("styles.setDefault", json!({"style": "Callout 2", "scope": "document"})).unwrap();
+    // Design.
+    s.run("design.paragraphSpacing", json!({"value": "compact"})).unwrap();
+    s.run("design.pageColor", json!({"color": "FFF2C4"})).unwrap();
+    s.run("design.watermark", json!({"text": "Draft", "diagonal": true})).unwrap();
+    s.run("design.pageBorders", json!({"kind": "box", "width": 1.5, "style": "single", "applyTo": "document"})).unwrap();
+    // Table Properties.
+    s.run("insert.table", json!({"rows": 2, "cols": 2})).unwrap();
+    s.run("table.properties", json!({"align": "center", "wrapping": "none", "headerRow": true})).unwrap();
+    // Paragraph and character commands from the toolbar and the ruler.
+    s.run("para.indents", json!({"left": 36.0, "right": 0.0, "firstLine": 0.0})).unwrap();
+    s.run("para.tabs", json!({"set": [{"pos": 72.0, "align": "left"}]})).unwrap();
+    s.run("format.size", json!({"size": 14})).unwrap();
+    s.run("format.highlight", json!({"color": "yellow"})).unwrap();
+    s.run("format.changeCase", json!({"mode": "upper"})).unwrap();
+}

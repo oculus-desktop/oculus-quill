@@ -709,10 +709,13 @@ void test_new_document () {
     var view = win.document_view;
 
     // An empty window takes the new document itself, and it starts untitled and clean.
+    var windows_at_welcome = app.get_windows ().length ();
     var new_action = win.lookup_action ("new") as SimpleAction;
     assert (new_action != null && new_action.enabled);
     new_action.activate (null);
     assert (wait_until (() => view.page_count >= 1 && view.edit_state != null));
+    // New on the welcome screen reuses the window rather than opening a second one.
+    assert (app.get_windows ().length () == windows_at_welcome);
     assert (win.title == "Untitled Document");
     assert (view.edit_state.path == null);
     assert (!win.has_unsaved_changes ());
