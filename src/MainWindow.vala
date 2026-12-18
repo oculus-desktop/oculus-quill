@@ -138,13 +138,19 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             _("New Document"),
             _("Start with a blank page")
         );
-        welcome_new.clicked.connect (on_new);
+        welcome_new.clicked.connect (() => on_new ());
         var welcome_open = welcome.append_button (
             new ThemedIcon ("document-open"),
             _("Open a Document…"),
             _("Choose a file from your computer")
         );
         welcome_open.clicked.connect (on_open);
+        var welcome_template = welcome.append_button (
+            new ThemedIcon ("document-new"),
+            _("New from Template…"),
+            _("Start from a letter, résumé or report")
+        );
+        welcome_template.clicked.connect (() => on_new_from_template.begin ());
 
         document_view.edit_state_changed.connect (on_edit_state_changed);
 
@@ -564,8 +570,11 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         add_action (shortcuts);
 
         var new_action = new SimpleAction ("new", null);
-        new_action.activate.connect (on_new);
+        new_action.activate.connect (() => on_new ());
         add_action (new_action);
+        var from_template = new SimpleAction ("new-from-template", null);
+        from_template.activate.connect (() => on_new_from_template.begin ());
+        add_action (from_template);
 
         // Zoom is meaningless until a document is showing.
         var has_pages = false;
@@ -605,10 +614,10 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
     private void show_new_comment () {
         var text = new Gtk.Entry () { placeholder_text = _("Comment"), activates_default = true };
         text.update_property (Gtk.AccessibleProperty.LABEL, _("Comment"), -1);
-        var dialog = new Quill.AlertDialog (_("New Comment"), null) { extra_child = text, icon_name = "internet-chat" };
+        var dialog = new OculusCraft.AlertDialog (_("New Comment"), null) { extra_child = text, icon_name = "internet-chat" };
         dialog.add_response ("cancel", _("Cancel"));
         dialog.add_response ("add", _("Add"));
-        dialog.set_response_appearance ("add", Quill.Appearance.SUGGESTED);
+        dialog.set_response_appearance ("add", OculusCraft.Appearance.SUGGESTED);
         dialog.default_response = "add";
         dialog.close_response = "cancel";
         dialog.response.connect ((response) => {
@@ -758,6 +767,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         menu.append_section (null, review_section);
 
         var file_section = new Menu ();
+        file_section.append (_("New from Template…"), "win.new-from-template");
         file_section.append (_("Save As…"), "win.save-as");
         file_section.append (_("Export to PDF…"), "win.export-pdf");
         file_section.append (_("Print…"), "win.print");
@@ -849,15 +859,72 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         Gtk.RecentManager.get_default ().add_item (File.new_for_path (path).get_uri ());
     }
 
+    /** True while the window shows the welcome screen and nothing is loading. */
+    public bool is_blank {
+        get { return document_view.page_count == 0 && !opening && stack.visible_child_name == "welcome"; }
+    }
+
     /** One document per window: a window that already has one opens the new document in another. */
-    private void on_new () {
-        if (document_view.page_count == 0 && !opening) {
-            start_new ();
+    private void on_new (string? template = null) {
+        if (is_blank) {
+            start_new (template);
             return;
         }
         var window = new MainWindow (application);
-        window.start_new ();
+        window.start_new (template);
         window.present ();
+    }
+
+    /** File › New from Template…: pick a starting point, then open it as New does. */
+    private async void on_new_from_template () {
+        if (opening) {
+            return;
+        }
+        var chooser = new OculusCraft.TemplateChooser () {
+            title = _("New from Template"),
+            accept_label = _("Create"),
+            icon_name = "x-office-document"
+        };
+        // Each preview is the template's first page, rendered by the engine on a session of its own.
+        chooser.add ("blank", _("Blank Document"), _("An empty page"), yield make_preview (null));
+        chooser.add ("letter", _("Letter"), _("A formal letter with sender, date and recipient"),
+                     yield make_preview ("letter"));
+        chooser.add ("resume", _("Résumé"), _("A one-page résumé with headings for experience and education"),
+                     yield make_preview ("resume"));
+        chooser.add ("report", _("Report"), _("A report with a title, headings and a table of contents"),
+                     yield make_preview ("report"));
+        chooser.add ("sample", _("Sample Document"), _("A tour of the formatting Quill offers"),
+                     yield make_preview ("sample"));
+        var template = yield chooser.choose (this);
+        if (template != null) {
+            on_new (template == "blank" ? null : template);
+        }
+    }
+
+    /** The first page of a new document made from `template` (null: blank) as a small picture; null on failure. */
+    private async Gtk.Widget? make_preview (string? template) {
+        const int PREVIEW_WIDTH = 110;
+        var preview_session = new Engine.Session ();
+        var created = yield preview_session.new_document (template);
+        if (!created.ok || created.sizes.length == 0) {
+            return null;
+        }
+        var page = created.sizes[0];
+        if (page.width <= 0 || page.height <= 0) {
+            return null;
+        }
+        // Rendered at the display's pixel density so the thumbnail is sharp.
+        var scale = (double) PREVIEW_WIDTH / page.width;
+        var rendered = yield preview_session.render (0, scale * scale_factor);
+        if (rendered == null) {
+            return null;
+        }
+        return new Gtk.Picture.for_paintable (rendered.texture) {
+            content_fit = Gtk.ContentFit.CONTAIN,
+            can_shrink = false,
+            width_request = PREVIEW_WIDTH,
+            height_request = (int) Math.ceil ((double) page.height * PREVIEW_WIDTH / page.width)
+        };
     }
 
     /** Starts an untitled document in this window (null template: blank). */
@@ -1076,7 +1143,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             activates_default = true
         };
         spin.update_property (Gtk.AccessibleProperty.LABEL, _("Page Number"), -1);
-        var dialog = new Quill.AlertDialog (_("Go to Page"),
+        var dialog = new OculusCraft.AlertDialog (_("Go to Page"),
             ngettext ("This document has %d page.", "This document has %d pages.", document_view.page_count)
                 .printf (document_view.page_count)) {
             extra_child = spin,
@@ -1084,7 +1151,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         };
         dialog.add_response ("cancel", _("Cancel"));
         dialog.add_response ("go", _("Go"));
-        dialog.set_response_appearance ("go", Quill.Appearance.SUGGESTED);
+        dialog.set_response_appearance ("go", OculusCraft.Appearance.SUGGESTED);
         dialog.default_response = "go";
         dialog.close_response = "cancel";
         dialog.response.connect ((response) => {
@@ -1121,18 +1188,19 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             Application.settings.set_string ("open-zoom", zoom_row.selected == 1 ? "fit-width" : "actual");
         });
 
-        var form = new Quill.Form ();
+        var form = new OculusCraft.Form ();
         form.section (_("Saving"));
         form.row (_("Default file format:"), format_row);
         form.section (_("View"));
         form.row (_("Zoom when opening:"), zoom_row);
-        new Quill.Panel (_("Preferences"), form).show_over (this);
+        new OculusCraft.Panel (_("Preferences"), form).show_over (this);
     }
 
     private void show_shortcuts () {
-        var grid = new Quill.Form ();
+        var grid = new OculusCraft.Form ();
         grid.section (_("Documents"));
         grid.shortcut (_("New Document"), "win.new", null);
+        grid.shortcut (_("New from Template…"), "win.new-from-template", null);
         grid.shortcut (_("Open…"), "win.open", null);
         grid.shortcut (_("Save"), "win.save", null);
         grid.shortcut (_("Save As…"), "win.save-as", null);
@@ -1180,7 +1248,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
             max_content_height = 520,
             min_content_width = 420
         };
-        new Quill.Panel (_("Keyboard Shortcuts"), scroll).show_over (this);
+        new OculusCraft.Panel (_("Keyboard Shortcuts"), scroll).show_over (this);
     }
 
     private void apply_open_zoom () {
@@ -1264,13 +1332,13 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         foreach (var entry in entries) {
             names.append ("• ").append (entry.name).append ("\n");
         }
-        var dialog = new Quill.AlertDialog (_("Recover Unsaved Documents?"),
+        var dialog = new OculusCraft.AlertDialog (_("Recover Unsaved Documents?"),
             _("Quill closed before these documents were saved:\n\n%s").printf (names.str.strip ()));
         dialog.add_response ("discard", _("Discard"));
         dialog.add_response ("later", _("Ask Later"));
         dialog.add_response ("recover", _("Recover"));
-        dialog.set_response_appearance ("discard", Quill.Appearance.DESTRUCTIVE);
-        dialog.set_response_appearance ("recover", Quill.Appearance.SUGGESTED);
+        dialog.set_response_appearance ("discard", OculusCraft.Appearance.DESTRUCTIVE);
+        dialog.set_response_appearance ("recover", OculusCraft.Appearance.SUGGESTED);
         dialog.default_response = "recover";
         dialog.close_response = "later";
         dialog.response.connect ((response) => {
@@ -1309,7 +1377,7 @@ public class Quill.MainWindow : Gtk.ApplicationWindow {
         if (lossy_confirmed_path == path) {
             return true;
         }
-        var dialog = new Quill.AlertDialog (_("Save as %s?").printf (format),
+        var dialog = new OculusCraft.AlertDialog (_("Save as %s?").printf (format),
             _("Fonts, colours, tables, pictures and page layout may be lost. Save a copy as DOCX or ODT to keep everything.")) {
             icon_name = "dialog-warning"
         };

@@ -16,6 +16,7 @@ ui_smoke_test = executable(
     'UiSmoke.vala',
     config_file,
     dependencies: app_deps,
+    vala_args: craft_vala_args,
     build_by_default: false,
 )
 test(

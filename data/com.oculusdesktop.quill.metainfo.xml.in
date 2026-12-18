@@ -87,6 +87,16 @@
   </developer>
 
   <releases>
+    <release version="0.3.0" date="2026-12-17">
+      <description>
+        <p>New from Template, and an updated document engine:</p>
+        <ul>
+          <li>File › New from Template (Ctrl+Shift+N) starts a letter, résumé, report or sample document, with a preview of each</li>
+          <li>Updated to WordCraft 0.21: Inter is the default font, and many layout, table, PDF and accessibility fixes</li>
+          <li>New Document from the welcome screen opens in the same window</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.3" date="2026-12-07">
       <description>
         <p>Documents on online accounts such as OneDrive can now be saved, not just opened.</p>

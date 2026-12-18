@@ -4,6 +4,8 @@
  */
 
 // Page-level dialogs: Page Setup and Word Count.
+using OculusCraft;
+
 namespace Quill.PageDialogs {
     private const string[] PAPER_NAMES = { "Letter", "Legal", "A4", "A5" };
     private const double[] PAPER_WIDTHS = { 612, 612, 595.3, 419.5 };

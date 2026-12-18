@@ -6,6 +6,8 @@
 // Format Object: rotation, flipping, text wrapping and alternative text for the selected picture,
 // shape, text box or chart. Only what the user changed is sent, so opening the dialog and
 // applying it never disturbs anything else.
+using OculusCraft;
+
 namespace Quill.ObjectDialogs {
     private const string[] WRAP_IDS = { "inline", "square", "tight", "through", "topAndBottom", "behindText", "inFrontOfText" };
 

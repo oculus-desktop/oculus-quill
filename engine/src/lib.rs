@@ -53,7 +53,28 @@ fn new_session(doc: wordcraft_engine::doc::Document) -> Session {
     let mut s = Session::new(doc);
     s.system_region = system_region();
     s.user_dict_path = USER_DICTIONARY.lock().ok().and_then(|g| g.clone());
+    // WordCraft 0.21: Set As Default keeps its formatting in Normal.dotx; the session needs a place for it.
+    // Under Flatpak XDG_CONFIG_HOME is private to Quill, so this is per-app.
+    if let Some(dir) = normal_template_dir() {
+        s.normal_store = Some(wordcraft_engine::normal_template::FileStore::in_dir(&dir));
+    }
     s
+}
+
+fn normal_template_dir() -> Option<std::path::PathBuf> {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|h| std::path::Path::new(&h).join(".config")))?;
+    Some(base.join("quill"))
+}
+
+/// A session on a new blank document: the Normal template on the region's paper.
+fn new_blank_session() -> Session {
+    // `normal_document` needs a session (region, saved language, template store), so borrow one.
+    let mut probe = new_session(wordcraft_engine::doc::Document::new());
+    let doc = probe.normal_document();
+    new_session(doc)
 }
 
 impl QeSession {
@@ -79,8 +100,9 @@ pub extern "C" fn qe_version() -> *const c_char {
 #[no_mangle]
 pub extern "C" fn qe_session_new() -> *mut QeSession {
     catch_unwind(|| {
-        let doc = wordcraft_engine::blank_document(&system_region());
-        Box::into_raw(Box::new(QeSession { session: new_session(doc), path: None, error: None, result: None }))
+        // The Normal template and region paper come from the session itself (0.21: `blank_document` is private).
+        let session = new_blank_session();
+        Box::into_raw(Box::new(QeSession { session, path: None, error: None, result: None }))
     })
     .unwrap_or(std::ptr::null_mut())
 }
@@ -153,7 +175,7 @@ pub unsafe extern "C" fn qe_session_new_document(session: *mut QeSession, templa
     };
     q.error = None;
     let result = catch_unwind(AssertUnwindSafe(|| match name {
-        "blank" | "" => Some(q.session.blank_document()),
+        "blank" | "" => Some({ let mut p = new_session(wordcraft_engine::doc::Document::new()); p.normal_document() }),
         "sample" => Some(wordcraft_engine::sample::sample_document()),
         "letter" => Some(wordcraft_engine::sample::letter()),
         "resume" => Some(wordcraft_engine::sample::resume()),

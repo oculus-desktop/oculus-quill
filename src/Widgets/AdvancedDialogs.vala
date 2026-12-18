@@ -6,6 +6,8 @@
 // Dialogs for the less common parts of a document: content controls, the source list and tables
 // of authorities, version history, password encryption, envelopes and labels, and merge rules.
 // Each gathers parameters and hands an engine command to the document view.
+using OculusCraft;
+
 namespace Quill.AdvancedDialogs {
     private Json.Object? parse_object (string? text) {
         if (text == null || text == "") {
@@ -38,7 +40,7 @@ namespace Quill.AdvancedDialogs {
     private async bool run_reporting (DocumentView view, Gtk.Widget parent, string command, string? params) {
         var result = yield view.run (command, params);
         if (!result.ok) {
-            var failed = new Quill.AlertDialog (_("That didn’t work"), result.error ?? _("Unknown error"));
+            var failed = new OculusCraft.AlertDialog (_("That didn’t work"), result.error ?? _("Unknown error"));
             failed.add_response ("close", _("Close"));
             failed.present (parent);
         }
@@ -367,7 +369,7 @@ namespace Quill.AdvancedDialogs {
         dialog.applied.connect (() => {
             if (password.text != again.text) {
                 // Reopen with the explanation: the panel closes itself on apply.
-                var failed = new Quill.AlertDialog (_("The passwords don’t match"), _("Type the same password twice."));
+                var failed = new OculusCraft.AlertDialog (_("The passwords don’t match"), _("Type the same password twice."));
                 failed.add_response ("close", _("Close"));
                 failed.present (parent);
                 return;

@@ -69,7 +69,7 @@ public class Quill.Application : Gtk.Application {
 
         var new_document = new SimpleAction ("new-document", null);
         new_document.activate.connect (() => {
-            var win = active_window as MainWindow;
+            var win = find_window ();
             if (win == null) {
                 win = new MainWindow (this);
                 win.start_new ();
@@ -82,6 +82,7 @@ public class Quill.Application : Gtk.Application {
         add_action (new_document);
         set_accels_for_action ("app.quit", { "<Control>q" });
         set_accels_for_action ("win.new", { "<Control>n" });
+        set_accels_for_action ("win.new-from-template", { "<Control><Shift>n" });
         set_accels_for_action ("win.undo", { "<Control>z" });
         set_accels_for_action ("win.redo", { "<Control><Shift>z", "<Control>y" });
         set_accels_for_action ("win.find", { "<Control>f" });
@@ -124,8 +125,33 @@ public class Quill.Application : Gtk.Application {
 
     private bool recovery_offered = false;
 
+    /**
+     * The window a request from outside (a launcher, a second instance) should use. A window that is
+     * not focused is not `active_window`, so look through all of them: prefer the active one, then one
+     * still on its welcome screen, then any. Without this a launch from the dock opened a second window
+     * next to the welcome screen.
+     */
+    private MainWindow? find_window () {
+        var active = active_window as MainWindow;
+        if (active != null) {
+            return active;
+        }
+        MainWindow? any = null;
+        foreach (var window in get_windows ()) {
+            var candidate = window as MainWindow;
+            if (candidate == null) {
+                continue;
+            }
+            if (candidate.is_blank) {
+                return candidate;
+            }
+            any = any ?? candidate;
+        }
+        return any;
+    }
+
     protected override void activate () {
-        var win = active_window as MainWindow;
+        var win = find_window ();
         if (win == null) {
             win = new MainWindow (this);
             if (new_document_requested) {
@@ -144,7 +170,7 @@ public class Quill.Application : Gtk.Application {
 
     protected override void open (File[] files, string hint) {
         activate ();
-        var win = (MainWindow) active_window;
+        var win = find_window ();
         foreach (var file in files) {
             win.open_file (file);
         }

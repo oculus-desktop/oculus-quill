@@ -5,6 +5,8 @@
 
 // Manage Styles: every style in the document, with its look, and the means to create, change, show
 // in the gallery or delete them. Built-in styles can be changed but not deleted.
+using OculusCraft;
+
 namespace Quill.StylesDialog {
     private const string[] ALIGNS = { "left", "center", "right", "justify" };
 

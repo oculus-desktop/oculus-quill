@@ -5,6 +5,8 @@
 
 // Design: the document-wide look. Every choice starts at "Keep Current", so Apply only changes what
 // was asked for.
+using OculusCraft;
+
 namespace Quill.DesignDialog {
     private const string[] STYLE_SETS = { "default", "basic", "lines", "shaded", "casual", "centered", "minimalist", "title" };
     private const string[] SPACINGS = { "default", "none", "compact", "tight", "open", "relaxed", "double" };

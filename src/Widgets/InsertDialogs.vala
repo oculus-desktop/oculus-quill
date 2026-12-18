@@ -5,16 +5,18 @@
 
 // The small dialogs behind the Insert menu: link, table, bookmark, header/footer text, picture and
 // symbol pickers. Each one gathers parameters and hands an engine command to the document view.
+using OculusCraft;
+
 namespace Quill.InsertDialogs {
-    private Quill.AlertDialog build (string heading, string? body, string confirm_label, Gtk.Widget extra,
+    private OculusCraft.AlertDialog build (string heading, string? body, string confirm_label, Gtk.Widget extra,
                                      string icon = "document-edit") {
-        var dialog = new Quill.AlertDialog (heading, body) {
+        var dialog = new OculusCraft.AlertDialog (heading, body) {
             extra_child = extra,
             icon_name = icon
         };
         dialog.add_response ("cancel", _("Cancel"));
         dialog.add_response ("ok", confirm_label);
-        dialog.set_response_appearance ("ok", Quill.Appearance.SUGGESTED);
+        dialog.set_response_appearance ("ok", OculusCraft.Appearance.SUGGESTED);
         dialog.default_response = "ok";
         dialog.close_response = "cancel";
         return dialog;

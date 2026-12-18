@@ -29,6 +29,13 @@ modules:
     sources:
       - type: dir
         path: .
+        skip:
+          - subprojects/oculus-craft   # a development symlink; the real checkout is the next source
+      # liboculuscraft (shared dialogs and helpers), built by meson as a subproject. Switch to a git source
+      # (url https://github.com/oculus-desktop/oculus-craft.git, pinned commit) once the repository is published.
+      - type: dir
+        path: ../oculus-craft
+        dest: subprojects/oculus-craft
       # Offline crates and git checkouts for the engine. Regenerate whenever engine/Cargo.lock changes:
       #   flatpak-cargo-generator.py engine/Cargo.lock -o cargo-sources.json
       - cargo-sources.json
@@ -38,4 +45,4 @@ modules:
       # assets/ directory of the pinned WordCraft checkout (same rev as engine/Cargo.toml).
       - type: shell
         commands:
-          - ln -sfn ../flatpak-cargo/git/wordcraft-ce23acd/assets cargo/assets
+          - ln -sfn ../flatpak-cargo/git/wordcraft-261c619/assets cargo/assets
