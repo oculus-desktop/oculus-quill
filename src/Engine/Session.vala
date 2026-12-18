@@ -8,7 +8,7 @@
 // The engine session is not thread-safe, and layout plus rasterising a page can take long enough
 // to freeze the UI. So one dedicated worker thread creates, uses and frees the engine session;
 // every other thread talks to it through a job queue and gets results back on the main loop.
-public class Quill.Engine.Session : Object {
+public class Quill.Engine.Session : OculusCraft.EngineSession {
     /** A page's size in CSS pixels (96 per inch) at 100% zoom. */
     public struct PageSize {
         public int width;
@@ -49,7 +49,9 @@ public class Quill.Engine.Session : Object {
         public QuillEngine.Session engine = new QuillEngine.Session ();
     }
 
-    private OculusCraft.Worker worker = new OculusCraft.Worker ("quill-engine", () => new Handle ());
+    public Session () {
+        base ("quill-engine", () => new Handle ());
+    }
 
     private void submit (owned JobFunc func) {
         worker.submit ((handle) => func (((Handle) handle).engine));

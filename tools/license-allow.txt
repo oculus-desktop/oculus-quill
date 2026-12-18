@@ -1,2 +1,3 @@
 # Crates the licence audit would flag but that were checked by hand. One per line: "<crate> <reason>".
 # (none at the pinned WordCraft commit)
+oculus-craft-ffi Our own shared crate (oculus-desktop/oculus-craft), GPL-3.0-or-later like this app
