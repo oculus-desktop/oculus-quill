@@ -323,6 +323,9 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
         var insert_word_art = new SimpleAction ("insert-word-art", null);
         insert_word_art.activate.connect (() => InsertDialogs.word_art (document_view, this));
         add_action (insert_word_art);
+        var format_word_art = new SimpleAction ("format-word-art", null);
+        format_word_art.activate.connect (() => InsertDialogs.format_word_art (document_view, this));
+        add_action (format_word_art);
         var insert_chart = new SimpleAction ("insert-chart", null);
         insert_chart.activate.connect (() => InsertDialogs.chart (document_view, this));
         add_action (insert_chart);
@@ -1192,6 +1195,85 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
                                                         : _("Couldn’t reset the default formatting")));
     }
 
+    /** Set As Default (Font): the typeface and size new documents start with. */
+    private void default_font_dialog () {
+        var families = new Gtk.StringList (null);
+        string[] names = {};
+        Pango.FontFamily[] found;
+        get_pango_context ().get_font_map ().list_families (out found);
+        foreach (var family in found) {
+            names += family.get_name ();
+        }
+        qsort_with_data<string> (names, sizeof (string), (a, b) => strcmp (a, b));
+        uint inter = 0;
+        for (uint i = 0; i < names.length; i++) {
+            families.append (names[i]);
+            if (names[i] == "Inter") {
+                inter = i;
+            }
+        }
+        var family = new Gtk.DropDown (families, null) { selected = inter, enable_search = true };
+        var size = new Gtk.SpinButton.with_range (6, 96, 1) { value = 12 };
+        var form = new OculusCraft.Form ();
+        form.section (_("Font"));
+        form.row (_("Font:"), family);
+        form.row (_("Size:"), size);
+        var picked_family = names.length > 0 ? names[inter] : "Inter";
+        var picked_size = 12.0;
+        family.notify["selected"].connect (() => { picked_family = names[family.selected]; });
+        size.value_changed.connect (() => { picked_size = size.value; });
+        var dialog = new OculusCraft.Panel (_("Default Font"), form, 0, _("Set As Default"));
+        dialog.applied.connect (() => {
+            var b = new Json.Builder ();
+            b.begin_object ().set_member_name ("scope").add_string_value ("new");
+            b.set_member_name ("props").begin_object ();
+            b.set_member_name ("font").add_string_value (picked_family);
+            b.set_member_name ("size").add_double_value (picked_size);
+            b.end_object ().end_object ();
+            document_view.run.begin ("format.setDefault", Json.to_string (b.get_root (), false), false, (obj, res) => {
+                var done = document_view.run.end (res);
+                toast_overlay.add_toast (new Adw.Toast (done.ok ? _("New documents will use this font")
+                                                                : _("Couldn’t set the default font")));
+            });
+        });
+        dialog.show_over (this);
+    }
+
+    /** Set As Default (Paragraph): alignment and spacing for new documents. */
+    private void default_paragraph_dialog () {
+        var align = new Gtk.DropDown.from_strings ({ _("Left"), _("Centered"), _("Right"), _("Justified") });
+        var before = new Gtk.SpinButton.with_range (0, 72, 1) { value = 0 };
+        var after = new Gtk.SpinButton.with_range (0, 72, 1) { value = 8 };
+        var form = new OculusCraft.Form ();
+        form.section (_("Paragraph"));
+        form.row (_("Alignment:"), align);
+        form.row (_("Space before (pt):"), before);
+        form.row (_("Space after (pt):"), after);
+        string[] kinds = { "left", "center", "right", "justify" };
+        var picked_align = 0u;
+        var picked_before = 0.0;
+        var picked_after = 8.0;
+        align.notify["selected"].connect (() => { picked_align = align.selected; });
+        before.value_changed.connect (() => { picked_before = before.value; });
+        after.value_changed.connect (() => { picked_after = after.value; });
+        var dialog = new OculusCraft.Panel (_("Default Paragraph"), form, 0, _("Set As Default"));
+        dialog.applied.connect (() => {
+            var b = new Json.Builder ();
+            b.begin_object ().set_member_name ("scope").add_string_value ("new");
+            b.set_member_name ("props").begin_object ();
+            b.set_member_name ("align").add_string_value (kinds[picked_align]);
+            b.set_member_name ("spaceBefore").add_double_value (picked_before);
+            b.set_member_name ("spaceAfter").add_double_value (picked_after);
+            b.end_object ().end_object ();
+            document_view.run.begin ("para.setDefault", Json.to_string (b.get_root (), false), false, (obj, res) => {
+                var done = document_view.run.end (res);
+                toast_overlay.add_toast (new Adw.Toast (done.ok ? _("New documents will use this paragraph formatting")
+                                                                : _("Couldn’t set the default paragraph formatting")));
+            });
+        });
+        dialog.show_over (this);
+    }
+
     private void show_preferences () {
         var formats = new Gtk.StringList (null);
         foreach (var name in SAVE_FORMAT_NAMES) {
@@ -1224,6 +1306,12 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
         form.section (_("View"));
         form.row (_("Zoom when opening:"), zoom_row);
         form.section (_("New Documents"));
+        var default_font = new Gtk.Button.with_label (_("Default Font…"));
+        default_font.clicked.connect (() => default_font_dialog ());
+        form.option (default_font);
+        var default_paragraph = new Gtk.Button.with_label (_("Default Paragraph…"));
+        default_paragraph.clicked.connect (() => default_paragraph_dialog ());
+        form.option (default_paragraph);
         var reset = new Gtk.Button.with_label (_("Reset Default Formatting…"));
         reset.clicked.connect (() => confirm_reset_defaults.begin ());
         form.option (reset);
@@ -1643,7 +1731,9 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
     private void show_save_error (string name, string? detail) {
         var dialog = new Granite.MessageDialog.with_image_from_icon_name (
             _("Couldn’t save “%s”").printf (name),
-            _("Your changes are still in the document. Try saving under another name or in another folder."),
+            detail != null && "password" in detail.down ()
+                ? _("This format can’t keep the document’s password. Save it as a Word (.docx) or OpenDocument (.odt) file, or remove the password first. Your changes are still in the document.")
+                : _("Your changes are still in the document. Try saving under another name or in another folder."),
             "dialog-error",
             Gtk.ButtonsType.NONE
         ) {

@@ -938,6 +938,8 @@ fn the_parameters_the_ui_sends_are_accepted() {
     s.run("layout.setDefault", json!({"scope": "document"})).unwrap();
     s.run("design.setDefault", json!({"scope": "document"})).unwrap();
     s.run("styles.setDefault", json!({"style": "Callout 2", "scope": "document"})).unwrap();
+    s.run("format.setDefault", json!({"scope": "document", "props": {"font": "Inter", "size": 12.0}})).unwrap();
+    s.run("para.setDefault", json!({"scope": "document", "props": {"align": "justify", "spaceBefore": 0.0, "spaceAfter": 8.0}})).unwrap();
     // Design.
     s.run("design.paragraphSpacing", json!({"value": "compact"})).unwrap();
     s.run("design.pageColor", json!({"color": "FFF2C4"})).unwrap();
@@ -952,4 +954,31 @@ fn the_parameters_the_ui_sends_are_accepted() {
     s.run("format.size", json!({"size": 14})).unwrap();
     s.run("format.highlight", json!({"color": "yellow"})).unwrap();
     s.run("format.changeCase", json!({"mode": "upper"})).unwrap();
+}
+
+/// Insert and Format WordArt send these; a shape is selected right after the insert.
+#[test]
+fn word_art_parameters_the_ui_sends_are_accepted() {
+    let s = Session::blank();
+    s.ok("insert.wordArt", json!({"text": "Hello", "style": "gradient", "transform": "textArchUp"}));
+    s.ok("wordArt.style", json!({"style": "sunset"}));
+    s.ok("wordArt.transform", json!({"preset": "textWave1"}));
+    s.ok("wordArt.transform", json!({"preset": "none"}));
+}
+
+/// Saving a password-protected document in a format that can't keep the password is refused, with a message the
+/// Save error dialog can show (WordCraft 0.21: "refuse a save that would drop the document's password").
+#[test]
+fn saving_without_the_password_is_refused_with_a_reason() {
+    let s = Session::blank();
+    s.type_text("secret");
+    s.ok("file.encrypt", json!({"password": "hunter2"}));
+    let dir = std::env::temp_dir().join(format!("quill-pw-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("out.txt");
+    let err = s.run("file.saveAs", json!({"path": path.to_str().unwrap()})).unwrap_err();
+    eprintln!("refusal: {err}");
+    assert!(err.to_lowercase().contains("password"), "{err}");
+    assert!(!path.exists());
+    std::fs::remove_dir_all(&dir).ok();
 }
