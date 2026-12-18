@@ -457,6 +457,9 @@ public class Quill.FormatBar : Gtk.Box {
             delete.append_item (item);
         }
         menu.append_section (null, delete);
+        var properties = new Menu ();
+        properties.append (_("Table Properties…"), "win.table-properties");
+        menu.append_section (null, properties);
         return menu;
     }
 

@@ -231,12 +231,18 @@ namespace Quill.StylesDialog {
         form.row (_("Alignment:"), align);
         form.row (_("Space before (pt):"), before);
         form.row (_("Space after (pt):"), after);
+        var make_default = new Gtk.CheckButton.with_label (_("New documents based on this template"));
+        if (existing) {
+            form.section (_("New Documents"));
+            form.option (make_default);
+        }
 
         var panel = new Panel (existing ? _("Modify Style") : _("New Style"), form, 0, existing ? _("Save") : _("Create"));
         panel.applied.connect (() => {
             apply_style.begin (view, parent, existing, id, name.text.strip (), font.text.strip (), size.value,
                 bold.active, italic.active, underline.active,
-                color_on.active ? hex_of (color.get_rgba ()) : null, ALIGNS[align.selected], before.value, after.value);
+                color_on.active ? hex_of (color.get_rgba ()) : null, ALIGNS[align.selected], before.value, after.value,
+                make_default.active);
         });
         panel.show_over (parent);
     }
@@ -248,7 +254,8 @@ namespace Quill.StylesDialog {
 
     private async void apply_style (DocumentView view, Gtk.Widget parent, bool existing, string id, string name,
                                     string font, double size, bool bold, bool italic, bool underline,
-                                    string? color, string align, double before, double after) {
+                                    string? color, string align, double before, double after,
+                                    bool make_default) {
         if (name == "") {
             manage.begin (view, parent);
             return;
@@ -278,6 +285,9 @@ namespace Quill.StylesDialog {
         var rename = existing ? ",\"name\":%s".printf (Json.to_string (new Json.Node.alloc ().init_string (name), false)) : "";
         yield view.run ("styles.modify", "{\"style\":\"%s\",\"chr\":%s,\"para\":{\"align\":\"%s\",\"spaceBefore\":%s,\"spaceAfter\":%s}%s}".printf (
             target, chr.str, align, num (before), num (after), rename), true);
+        if (make_default) {
+            yield view.run ("styles.setDefault", "{\"style\":\"%s\",\"scope\":\"new\"}".printf (target), false);
+        }
         view.refresh_styles ();
         manage.begin (view, parent);
     }

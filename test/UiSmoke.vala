@@ -456,7 +456,7 @@ void test_object_selection () {
     var before = view.edit_state.object_rect;
     yield_run (view, "arrange.nudge", "{\"dx\":30,\"dy\":0}");
     assert (wait_until (() => Math.fabs (view.edit_state.object_rect.x - (before.x + 30)) < 1.0));
-    ObjectDialogs.apply_format.begin (view, true, 90, false, false, false, "square", true,
+    ObjectDialogs.apply_format.begin (view, false, 0, 0, true, 90, false, false, false, "square", true,
                                       "A blue rectangle", "Rectangle", false);
     assert (wait_until (() => view.edit_state.object_selected
                               && Math.fabs (view.edit_state.object_rect.w - before.w) > 5.0));

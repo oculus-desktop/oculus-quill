@@ -493,6 +493,10 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
         var combine_action = new SimpleAction ("combine", null);
         combine_action.activate.connect (() => ReviewDialogs.compare.begin (document_view, this, true));
         add_action (combine_action);
+        var table_properties = new SimpleAction ("table-properties", null);
+        table_properties.activate.connect (() => ObjectDialogs.table_properties.begin (document_view, this));
+        add_action (table_properties);
+
         var accessibility_action = new SimpleAction ("check-accessibility", null);
         accessibility_action.activate.connect (() => ReviewDialogs.accessibility.begin (document_view, this));
         add_action (accessibility_action);
@@ -1166,6 +1170,25 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
         dialog.present (this);
     }
 
+    /** Forgets the formatting saved with Set As Default: new documents use the built-in formatting again. */
+    private async void confirm_reset_defaults () {
+        var dialog = new OculusCraft.AlertDialog (_("Reset Default Formatting?"),
+            _("New documents will use Quill’s built-in fonts, styles and page setup again. Documents that are already open don’t change.")) {
+            icon_name = "edit-undo"
+        };
+        dialog.add_response ("cancel", _("Cancel"));
+        dialog.add_response ("reset", _("Reset"));
+        dialog.set_response_appearance ("reset", OculusCraft.Appearance.DESTRUCTIVE);
+        dialog.default_response = "cancel";
+        dialog.close_response = "cancel";
+        if ((yield dialog.choose (this)) != "reset") {
+            return;
+        }
+        var done = yield document_view.run ("defaults.reset", "{}", false);
+        toast_overlay.add_toast (new Adw.Toast (done.ok ? _("New documents use the built-in formatting again")
+                                                        : _("Couldn’t reset the default formatting")));
+    }
+
     private void show_preferences () {
         var formats = new Gtk.StringList (null);
         foreach (var name in SAVE_FORMAT_NAMES) {
@@ -1197,6 +1220,10 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
         form.row (_("Default file format:"), format_row);
         form.section (_("View"));
         form.row (_("Zoom when opening:"), zoom_row);
+        form.section (_("New Documents"));
+        var reset = new Gtk.Button.with_label (_("Reset Default Formatting…"));
+        reset.clicked.connect (() => confirm_reset_defaults.begin ());
+        form.option (reset);
         new OculusCraft.Panel (_("Preferences"), form).show_over (this);
     }
 

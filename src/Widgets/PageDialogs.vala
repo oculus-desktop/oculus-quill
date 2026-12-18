@@ -86,18 +86,21 @@ namespace Quill.PageDialogs {
         form.row (_("Columns:"), count);
         form.row (_("Spacing (in):"), gap);
         form.row (_("Line between columns:"), line);
+        form.section (_("New Documents"));
+        var make_default = new Gtk.CheckButton.with_label (_("Use these settings for new documents"));
+        form.option (make_default);
 
         var dialog = new Panel (_("Page Setup"), form, 0, _("Apply"));
         dialog.applied.connect (() => {
             apply_page_setup.begin (view, PAPER_NAMES[paper.selected], orientation.selected == 1,
                 { top.value * 72, bottom.value * 72, left.value * 72, right.value * 72 },
-                (int) count.value, gap.value * 72, line.active);
+                (int) count.value, gap.value * 72, line.active, make_default.active);
         });
         dialog.show_over (parent);
     }
 
     private async void apply_page_setup (DocumentView view, string paper, bool landscape, double[] m,
-                                         int columns, double space, bool separator) {
+                                         int columns, double space, bool separator, bool make_default) {
         // The size is set upright and then rotated, so the orientation always wins.
         yield view.run ("layout.size", "{\"name\":\"%s\"}".printf (paper), false);
         yield view.run ("layout.orientation",
@@ -106,6 +109,10 @@ namespace Quill.PageDialogs {
             num (m[0]), num (m[1]), num (m[2]), num (m[3])), false);
         yield view.run ("layout.columns", "{\"count\":%d,\"space\":%s,\"separator\":%s}".printf (
             columns, num (space), separator ? "true" : "false"), true);
+        if (make_default) {
+            // The settings above are in the document now; this saves them in the Normal template.
+            yield view.run ("layout.setDefault", "{\"scope\":\"new\"}", false);
+        }
     }
 
     private string num (double v) {

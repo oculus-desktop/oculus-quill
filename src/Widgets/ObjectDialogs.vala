@@ -9,6 +9,7 @@
 using OculusCraft;
 
 namespace Quill.ObjectDialogs {
+    private const string[] TABLE_ALIGNS = { "left", "center", "right" };
     private const string[] WRAP_IDS = { "inline", "square", "tight", "through", "topAndBottom", "behindText", "inFrontOfText" };
 
     public void format_object (DocumentView view, Gtk.Widget parent) {
@@ -18,6 +19,16 @@ namespace Quill.ObjectDialogs {
         bool rotation_touched = false;
         bool wrap_touched = false;
         bool alt_touched = false;
+        bool size_touched = false;
+
+        // The drawn size: what the object measures on the page now, whatever way it was sized.
+        var drawn = view.edit_state.object_rect;
+        var width = new Gtk.SpinButton.with_range (0.01, 55, 0.05) { digits = 2, value = drawn.w / 72.0 };
+        var height = new Gtk.SpinButton.with_range (0.01, 55, 0.05) { digits = 2, value = drawn.h / 72.0 };
+        width.update_property (Gtk.AccessibleProperty.LABEL, _("Width in inches"), -1);
+        height.update_property (Gtk.AccessibleProperty.LABEL, _("Height in inches"), -1);
+        width.value_changed.connect (() => size_touched = true);
+        height.value_changed.connect (() => size_touched = true);
 
         var degrees = new Gtk.SpinButton.with_range (0, 359, 1) { value = 0 };
         degrees.update_property (Gtk.AccessibleProperty.LABEL, _("Rotation in degrees"), -1);
@@ -50,6 +61,9 @@ namespace Quill.ObjectDialogs {
         });
 
         var form = new Form ();
+        form.section (_("Size"));
+        form.row (_("Width (in):"), width);
+        form.row (_("Height (in):"), height);
         form.section (_("Rotation"));
         form.row (_("Angle (°):"), degrees);
         form.row (_("Flip horizontally:"), flip_h);
@@ -63,15 +77,25 @@ namespace Quill.ObjectDialogs {
 
         var dialog = new Panel (_("Format Object"), form, 420, _("Apply"));
         dialog.applied.connect (() => {
-            apply_format.begin (view, rotation_touched, degrees.value, flip_h.active, flip_v.active,
+            apply_format.begin (view, size_touched, width.value * 72, height.value * 72,
+                         rotation_touched, degrees.value, flip_h.active, flip_v.active,
                          wrap_touched, WRAP_IDS[wrap.selected],
                          alt_touched, text.text, title.text, decorative.active);
         });
         dialog.show_over (parent);
     }
 
-    public async void apply_format (DocumentView view, bool rotate, double degrees, bool flip_h, bool flip_v,
+    public async void apply_format (DocumentView view, bool resize, double width, double height, bool rotate, double degrees, bool flip_h, bool flip_v,
                               bool wrap_changed, string wrap, bool alt, string text, string title, bool decorative) {
+        if (resize) {
+            var size = "{\"width\":%s,\"height\":%s,\"lockAspect\":false}".printf (
+                width.to_string ().replace (",", "."), height.to_string ().replace (",", "."));
+            // Pictures, charts and SmartArt size with picture.size; shapes, text boxes and canvases with shape.size.
+            var done = yield view.run ("picture.size", size, false);
+            if (!done.ok) {
+                yield view.run ("shape.size", size, false);
+            }
+        }
         if (rotate) {
             yield view.run ("arrange.rotation", "{\"degrees\":%d,\"flipH\":%s,\"flipV\":%s}".printf (
                 (int) degrees, flip_h ? "true" : "false", flip_v ? "true" : "false"), false);
@@ -88,5 +112,55 @@ namespace Quill.ObjectDialogs {
             b.end_object ();
             yield view.run ("object.altText", Json.to_string (b.get_root (), false), false);
         }
+    }
+
+    /** Table Properties: alignment and whether text wraps around the table. */
+    public async void table_properties (DocumentView view, Gtk.Widget parent) {
+        var current = yield view.run ("table.properties", "{}", false);
+        if (!current.ok || current.result == null) {
+            return;
+        }
+        Json.Object? props = null;
+        try {
+            var parser = new Json.Parser ();
+            parser.load_from_data (current.result);
+            props = parser.get_root ().get_object ();
+        } catch (Error e) {
+            debug ("bad table properties: %s", e.message);
+            return;
+        }
+        var align = new Gtk.DropDown.from_strings ({ _("Left"), _("Centre"), _("Right") });
+        var current_align = props.get_string_member_with_default ("align", "left");
+        for (uint i = 0; i < TABLE_ALIGNS.length; i++) {
+            if (TABLE_ALIGNS[i] == current_align) {
+                align.selected = i;
+            }
+        }
+        var wrap = new Gtk.DropDown.from_strings ({ _("None"), _("Around") }) {
+            selected = props.get_string_member_with_default ("wrapping", "none") == "around" ? 1 : 0
+        };
+        var header = new Gtk.CheckButton.with_label (_("Repeat as header row at the top of each page")) {
+            active = props.has_member ("row") && props.get_member ("row").get_node_type () == Json.NodeType.OBJECT
+                     && props.get_object_member ("row").get_boolean_member_with_default ("headerRow", false)
+        };
+
+        var form = new Form ();
+        form.section (_("Table"));
+        form.row (_("Alignment:"), align);
+        form.row (_("Text wrapping:"), wrap);
+        form.section (_("Row"));
+        form.option (header);
+
+        var dialog = new Panel (_("Table Properties"), form, 0, _("Apply"));
+        dialog.applied.connect (() => {
+            var b = new Json.Builder ();
+            b.begin_object ();
+            b.set_member_name ("align").add_string_value (TABLE_ALIGNS[align.selected]);
+            b.set_member_name ("wrapping").add_string_value (wrap.selected == 1 ? "around" : "none");
+            b.set_member_name ("headerRow").add_boolean_value (header.active);
+            b.end_object ();
+            view.run.begin ("table.properties", Json.to_string (b.get_root (), false), false);
+        });
+        dialog.show_over (parent);
     }
 }

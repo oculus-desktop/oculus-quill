@@ -76,6 +76,9 @@ namespace Quill.DesignDialog {
         form.row (_("Page colour:"), color_box);
         form.row (_("Watermark:"), watermark_box);
         form.row (_("Page borders:"), borders);
+        form.section (_("New Documents"));
+        var make_default = new Gtk.CheckButton.with_label (_("Use this look for new documents"));
+        form.option (make_default);
 
         var dialog = new Panel (_("Design"), form, 0, _("Apply"));
         dialog.applied.connect (() => {
@@ -86,13 +89,13 @@ namespace Quill.DesignDialog {
                 spacing.selected > 0 ? SPACINGS[spacing.selected - 1] : null,
                 page_color_on.active ? hex_of (page_color.get_rgba ()) : null,
                 watermark_remove.active ? "" : (watermark.text.strip () != "" ? watermark.text.strip () : null),
-                (int) borders.selected);
+                (int) borders.selected, make_default.active);
         });
         dialog.show_over (parent);
     }
 
     private async void apply_choices (DocumentView view, string? theme, string? colors, string? style_set,
-                                      string? spacing, string? page_color, string? watermark, int borders) {
+                                      string? spacing, string? page_color, string? watermark, int borders, bool make_default) {
         // Theme first, so the colours, fonts and style set chosen with it win over its defaults.
         if (theme != null) {
             yield view.run ("design.theme", one ("name", theme), false);
@@ -122,6 +125,9 @@ namespace Quill.DesignDialog {
         } else if (borders == 2) {
             yield view.run ("design.pageBorders",
                 "{\"kind\":\"box\",\"width\":1.5,\"style\":\"single\",\"applyTo\":\"document\"}", false);
+        }
+        if (make_default) {
+            yield view.run ("design.setDefault", "{\"scope\":\"new\"}", false);
         }
     }
 }

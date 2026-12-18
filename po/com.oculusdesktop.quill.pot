@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: com.oculusdesktop.quill\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 21:57-0500\n"
+"POT-Creation-Date: 2026-12-17 22:05-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,7 +18,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: src/Application.vala:16 src/MainWindow.vala:605 src/MainWindow.vala:953
+#: src/Application.vala:16 src/MainWindow.vala:609 src/MainWindow.vala:957
 msgid "Untitled Document"
 msgstr ""
 
@@ -26,31 +26,31 @@ msgstr ""
 msgid "Start a new document"
 msgstr ""
 
-#: src/MainWindow.vala:71 src/MainWindow.vala:114 src/MainWindow.vala:1268
+#: src/MainWindow.vala:71 src/MainWindow.vala:114 src/MainWindow.vala:1295
 #: data/com.oculusdesktop.quill.desktop.in:5
 #: data/com.oculusdesktop.quill.metainfo.xml.in:9
 msgid "Quill"
 msgstr ""
 
-#: src/MainWindow.vala:91 src/MainWindow.vala:138 src/MainWindow.vala:1206
+#: src/MainWindow.vala:91 src/MainWindow.vala:138 src/MainWindow.vala:1233
 #: data/com.oculusdesktop.quill.desktop.in:22
 msgid "New Document"
 msgstr ""
 
-#: src/MainWindow.vala:92 src/MainWindow.vala:1208
+#: src/MainWindow.vala:92 src/MainWindow.vala:1235
 msgid "Open…"
 msgstr ""
 
-#: src/MainWindow.vala:93 src/MainWindow.vala:1209 src/MainWindow.vala:1414
-#: src/Widgets/StylesDialog.vala:235
+#: src/MainWindow.vala:93 src/MainWindow.vala:1236 src/MainWindow.vala:1441
+#: src/Widgets/StylesDialog.vala:240
 msgid "Save"
 msgstr ""
 
-#: src/MainWindow.vala:95 src/MainWindow.vala:1118 src/MainWindow.vala:1213
+#: src/MainWindow.vala:95 src/MainWindow.vala:1122 src/MainWindow.vala:1240
 msgid "Undo"
 msgstr ""
 
-#: src/MainWindow.vala:96 src/MainWindow.vala:1120 src/MainWindow.vala:1214
+#: src/MainWindow.vala:96 src/MainWindow.vala:1124 src/MainWindow.vala:1241
 msgid "Redo"
 msgstr ""
 
@@ -58,7 +58,7 @@ msgstr ""
 msgid "Main Menu"
 msgstr ""
 
-#: src/MainWindow.vala:110 src/MainWindow.vala:1233
+#: src/MainWindow.vala:110 src/MainWindow.vala:1260
 msgid "Find…"
 msgstr ""
 
@@ -84,7 +84,7 @@ msgstr ""
 msgid "Choose a file from your computer"
 msgstr ""
 
-#: src/MainWindow.vala:150 src/MainWindow.vala:770 src/MainWindow.vala:1207
+#: src/MainWindow.vala:150 src/MainWindow.vala:774 src/MainWindow.vala:1234
 msgid "New from Template…"
 msgstr ""
 
@@ -92,631 +92,662 @@ msgstr ""
 msgid "Start from a letter, résumé or report"
 msgstr ""
 
-#: src/MainWindow.vala:615 src/MainWindow.vala:616
+#: src/MainWindow.vala:619 src/MainWindow.vala:620
 msgid "Comment"
 msgstr ""
 
-#: src/MainWindow.vala:617 src/Widgets/DocumentView.vala:1865
+#: src/MainWindow.vala:621 src/Widgets/DocumentView.vala:1865
 msgid "New Comment"
 msgstr ""
 
-#: src/MainWindow.vala:618 src/MainWindow.vala:1156 src/MainWindow.vala:1388
-#: src/MainWindow.vala:1411 src/Widgets/InsertDialogs.vala:17
-#: src/Widgets/ReviewDialogs.vala:40
+#: src/MainWindow.vala:622 src/MainWindow.vala:1160 src/MainWindow.vala:1179
+#: src/MainWindow.vala:1415 src/MainWindow.vala:1438
+#: src/Widgets/InsertDialogs.vala:17 src/Widgets/ReviewDialogs.vala:40
 #: subprojects/oculus-craft/src/Dialogs.vala:117
 msgid "Cancel"
 msgstr ""
 
-#: src/MainWindow.vala:619 src/Widgets/AdvancedDialogs.vala:221
+#: src/MainWindow.vala:623 src/Widgets/AdvancedDialogs.vala:221
 msgid "Add"
 msgstr ""
 
-#: src/MainWindow.vala:668
+#: src/MainWindow.vala:672
 msgid "Print Layout"
 msgstr ""
 
-#: src/MainWindow.vala:671
+#: src/MainWindow.vala:675
 msgid "Web Layout"
 msgstr ""
 
-#: src/MainWindow.vala:674
+#: src/MainWindow.vala:678
 msgid "Draft"
 msgstr ""
 
-#: src/MainWindow.vala:677 src/Widgets/InsertDialogs.vala:352
+#: src/MainWindow.vala:681 src/Widgets/InsertDialogs.vala:352
 msgid "Outline"
 msgstr ""
 
-#: src/MainWindow.vala:680
+#: src/MainWindow.vala:684
 msgid "Read Mode"
 msgstr ""
 
-#: src/MainWindow.vala:684 src/MainWindow.vala:1198
+#: src/MainWindow.vala:688 src/MainWindow.vala:1221
 msgid "View"
 msgstr ""
 
-#: src/MainWindow.vala:685
+#: src/MainWindow.vala:689
 msgid "Focus Mode"
 msgstr ""
 
-#: src/MainWindow.vala:686
+#: src/MainWindow.vala:690
 msgid "Full Screen"
 msgstr ""
 
-#: src/MainWindow.vala:690 src/MainWindow.vala:1237
+#: src/MainWindow.vala:694 src/MainWindow.vala:1264
 msgid "Navigation Pane"
 msgstr ""
 
-#: src/MainWindow.vala:691
+#: src/MainWindow.vala:695
 msgid "Split"
 msgstr ""
 
-#: src/MainWindow.vala:692
+#: src/MainWindow.vala:696
 msgid "View Side by Side"
 msgstr ""
 
-#: src/MainWindow.vala:693
+#: src/MainWindow.vala:697
 msgid "Synchronous Scrolling"
 msgstr ""
 
-#: src/MainWindow.vala:694
+#: src/MainWindow.vala:698
 msgid "New Window"
 msgstr ""
 
-#: src/MainWindow.vala:695
+#: src/MainWindow.vala:699
 msgid "Show Ruler"
 msgstr ""
 
-#: src/MainWindow.vala:696
+#: src/MainWindow.vala:700
 msgid "Show Paragraph Marks"
 msgstr ""
 
-#: src/MainWindow.vala:697
+#: src/MainWindow.vala:701
 msgid "Page Setup…"
 msgstr ""
 
-#: src/MainWindow.vala:698
+#: src/MainWindow.vala:702
 msgid "Design…"
 msgstr ""
 
-#: src/MainWindow.vala:699
+#: src/MainWindow.vala:703
 msgid "Manage Styles…"
 msgstr ""
 
-#: src/MainWindow.vala:700 src/Widgets/DocumentView.vala:1860
+#: src/MainWindow.vala:704 src/Widgets/DocumentView.vala:1860
 msgid "Format Object…"
 msgstr ""
 
-#: src/MainWindow.vala:701
+#: src/MainWindow.vala:705
 msgid "Mail Merge"
 msgstr ""
 
-#: src/MainWindow.vala:702 src/MainWindow.vala:1238
-#: src/Widgets/PageDialogs.vala:133
+#: src/MainWindow.vala:706 src/MainWindow.vala:1265
+#: src/Widgets/PageDialogs.vala:140
 msgid "Word Count"
 msgstr ""
 
-#: src/MainWindow.vala:707
+#: src/MainWindow.vala:711
 msgid "Insert Footnote…"
 msgstr ""
 
-#: src/MainWindow.vala:708
+#: src/MainWindow.vala:712
 msgid "Insert Endnote…"
 msgstr ""
 
-#: src/MainWindow.vala:709
+#: src/MainWindow.vala:713
 msgid "Next Footnote"
 msgstr ""
 
-#: src/MainWindow.vala:710
+#: src/MainWindow.vala:714
 msgid "Insert Table of Contents…"
 msgstr ""
 
-#: src/MainWindow.vala:711
+#: src/MainWindow.vala:715
 msgid "Update Table of Contents"
 msgstr ""
 
-#: src/MainWindow.vala:712
+#: src/MainWindow.vala:716
 msgid "Remove Table of Contents"
 msgstr ""
 
-#: src/MainWindow.vala:713
+#: src/MainWindow.vala:717
 msgid "Insert Caption…"
 msgstr ""
 
-#: src/MainWindow.vala:714
+#: src/MainWindow.vala:718
 msgid "Update Fields"
 msgstr ""
 
-#: src/MainWindow.vala:715
+#: src/MainWindow.vala:719
 msgid "Insert Citation…"
 msgstr ""
 
-#: src/MainWindow.vala:716
+#: src/MainWindow.vala:720
 msgid "Manage Sources…"
 msgstr ""
 
-#: src/MainWindow.vala:717
+#: src/MainWindow.vala:721
 msgid "Mark Citation for Authorities…"
 msgstr ""
 
-#: src/MainWindow.vala:718
+#: src/MainWindow.vala:722
 msgid "Insert Table of Authorities"
 msgstr ""
 
-#: src/MainWindow.vala:719
+#: src/MainWindow.vala:723
 msgid "Update Table of Authorities"
 msgstr ""
 
-#: src/MainWindow.vala:720
+#: src/MainWindow.vala:724
 msgid "Content Control…"
 msgstr ""
 
-#: src/MainWindow.vala:721
+#: src/MainWindow.vala:725
 msgid "Envelopes…"
 msgstr ""
 
-#: src/MainWindow.vala:722
+#: src/MainWindow.vala:726
 msgid "Labels…"
 msgstr ""
 
-#: src/MainWindow.vala:723
+#: src/MainWindow.vala:727
 msgid "Merge Rule…"
 msgstr ""
 
-#: src/MainWindow.vala:724
+#: src/MainWindow.vala:728
 msgid "Insert Bibliography"
 msgstr ""
 
-#: src/MainWindow.vala:725
+#: src/MainWindow.vala:729
 msgid "Mark Index Entry…"
 msgstr ""
 
-#: src/MainWindow.vala:726
+#: src/MainWindow.vala:730
 msgid "Insert Index…"
 msgstr ""
 
-#: src/MainWindow.vala:727
+#: src/MainWindow.vala:731
 msgid "Update Index"
 msgstr ""
 
-#: src/MainWindow.vala:728
+#: src/MainWindow.vala:732
 msgid "Cross-reference…"
 msgstr ""
 
-#: src/MainWindow.vala:729
+#: src/MainWindow.vala:733
 msgid "Insert Table of Figures"
 msgstr ""
 
-#: src/MainWindow.vala:730
+#: src/MainWindow.vala:734
 msgid "References"
 msgstr ""
 
-#: src/MainWindow.vala:735
+#: src/MainWindow.vala:739
 msgid "Track Changes"
 msgstr ""
 
-#: src/MainWindow.vala:736
+#: src/MainWindow.vala:740
 msgid "Accept Change"
 msgstr ""
 
-#: src/MainWindow.vala:737
+#: src/MainWindow.vala:741
 msgid "Reject Change"
 msgstr ""
 
-#: src/MainWindow.vala:738
+#: src/MainWindow.vala:742
 msgid "Accept All Changes"
 msgstr ""
 
-#: src/MainWindow.vala:739
+#: src/MainWindow.vala:743
 msgid "Reject All Changes"
 msgstr ""
 
-#: src/MainWindow.vala:740
+#: src/MainWindow.vala:744
 msgid "Next Change"
 msgstr ""
 
-#: src/MainWindow.vala:741
+#: src/MainWindow.vala:745
 msgid "Previous Change"
 msgstr ""
 
-#: src/MainWindow.vala:742
+#: src/MainWindow.vala:746
 msgid "New Comment…"
 msgstr ""
 
-#: src/MainWindow.vala:743
+#: src/MainWindow.vala:747
 msgid "Next Comment"
 msgstr ""
 
-#: src/MainWindow.vala:744
+#: src/MainWindow.vala:748
 msgid "Previous Comment"
 msgstr ""
 
-#: src/MainWindow.vala:745
+#: src/MainWindow.vala:749
 msgid "Check Spelling as You Type"
 msgstr ""
 
-#: src/MainWindow.vala:747
+#: src/MainWindow.vala:751
 msgid "Read Aloud / Pause"
 msgstr ""
 
-#: src/MainWindow.vala:748
+#: src/MainWindow.vala:752
 msgid "Stop Reading"
 msgstr ""
 
-#: src/MainWindow.vala:749
+#: src/MainWindow.vala:753
 msgid "Next Sentence"
 msgstr ""
 
-#: src/MainWindow.vala:750
+#: src/MainWindow.vala:754
 msgid "Previous Sentence"
 msgstr ""
 
-#: src/MainWindow.vala:751
+#: src/MainWindow.vala:755
 msgid "Slow"
 msgstr ""
 
-#: src/MainWindow.vala:754
+#: src/MainWindow.vala:758
 msgid "Normal Speed"
 msgstr ""
 
-#: src/MainWindow.vala:757
+#: src/MainWindow.vala:761
 msgid "Fast"
 msgstr ""
 
-#: src/MainWindow.vala:760
+#: src/MainWindow.vala:764
 msgid "Read Aloud"
 msgstr ""
 
-#: src/MainWindow.vala:761
+#: src/MainWindow.vala:765
 msgid "Compare Documents…"
 msgstr ""
 
-#: src/MainWindow.vala:762
+#: src/MainWindow.vala:766
 msgid "Combine Documents…"
 msgstr ""
 
-#: src/MainWindow.vala:763
+#: src/MainWindow.vala:767
 msgid "Restrict Editing…"
 msgstr ""
 
-#: src/MainWindow.vala:764
+#: src/MainWindow.vala:768
 msgid "Check Accessibility…"
 msgstr ""
 
-#: src/MainWindow.vala:765
+#: src/MainWindow.vala:769
 msgid "Inspect Document…"
 msgstr ""
 
-#: src/MainWindow.vala:766
+#: src/MainWindow.vala:770
 msgid "Review"
 msgstr ""
 
-#: src/MainWindow.vala:771 src/MainWindow.vala:1210 src/MainWindow.vala:1625
+#: src/MainWindow.vala:775 src/MainWindow.vala:1237 src/MainWindow.vala:1652
 msgid "Save As…"
 msgstr ""
 
-#: src/MainWindow.vala:772
+#: src/MainWindow.vala:776
 msgid "Export to PDF…"
 msgstr ""
 
-#: src/MainWindow.vala:773
+#: src/MainWindow.vala:777
 msgid "Print…"
 msgstr ""
 
-#: src/MainWindow.vala:774
+#: src/MainWindow.vala:778
 msgid "Version History…"
 msgstr ""
 
-#: src/MainWindow.vala:775
+#: src/MainWindow.vala:779
 msgid "Encrypt with Password…"
 msgstr ""
 
-#: src/MainWindow.vala:777
+#: src/MainWindow.vala:781
 msgid "Open Recent"
 msgstr ""
 
-#: src/MainWindow.vala:781 src/MainWindow.vala:1200 src/MainWindow.vala:1246
+#: src/MainWindow.vala:785 src/MainWindow.vala:1227 src/MainWindow.vala:1273
 msgid "Preferences"
 msgstr ""
 
-#: src/MainWindow.vala:782 src/MainWindow.vala:1247 src/MainWindow.vala:1255
+#: src/MainWindow.vala:786 src/MainWindow.vala:1274 src/MainWindow.vala:1282
 msgid "Keyboard Shortcuts"
 msgstr ""
 
-#: src/MainWindow.vala:783
+#: src/MainWindow.vala:787
 msgid "About Quill"
 msgstr ""
 
-#: src/MainWindow.vala:788 src/MainWindow.vala:803 src/MainWindow.vala:1242
+#: src/MainWindow.vala:792 src/MainWindow.vala:807 src/MainWindow.vala:1269
 msgid "Zoom Out"
 msgstr ""
 
-#: src/MainWindow.vala:792 src/MainWindow.vala:1243
+#: src/MainWindow.vala:796 src/MainWindow.vala:1270
 msgid "Reset Zoom"
 msgstr ""
 
-#: src/MainWindow.vala:797 src/MainWindow.vala:804 src/MainWindow.vala:1241
+#: src/MainWindow.vala:801 src/MainWindow.vala:808 src/MainWindow.vala:1268
 msgid "Zoom In"
 msgstr ""
 
-#: src/MainWindow.vala:801 src/MainWindow.vala:805 src/MainWindow.vala:1187
+#: src/MainWindow.vala:805 src/MainWindow.vala:809 src/MainWindow.vala:1210
 msgid "Fit Page Width"
 msgstr ""
 
-#: src/MainWindow.vala:853
+#: src/MainWindow.vala:857
 msgid "No Recent Documents"
 msgstr ""
 
-#: src/MainWindow.vala:884
+#: src/MainWindow.vala:888
 msgid "New from Template"
 msgstr ""
 
-#: src/MainWindow.vala:885 src/Widgets/StylesDialog.vala:235
+#: src/MainWindow.vala:889 src/Widgets/StylesDialog.vala:240
 #: subprojects/oculus-craft/src/TemplateChooser.vala:78
 msgid "Create"
 msgstr ""
 
 #. Each preview is the template's first page, rendered by the engine on a session of its own.
-#: src/MainWindow.vala:889
+#: src/MainWindow.vala:893
 msgid "Blank Document"
 msgstr ""
 
-#: src/MainWindow.vala:889
+#: src/MainWindow.vala:893
 msgid "An empty page"
 msgstr ""
 
-#: src/MainWindow.vala:890 src/Widgets/PageDialogs.vala:41
+#: src/MainWindow.vala:894 src/Widgets/PageDialogs.vala:41
 msgid "Letter"
 msgstr ""
 
-#: src/MainWindow.vala:890
+#: src/MainWindow.vala:894
 msgid "A formal letter with sender, date and recipient"
 msgstr ""
 
-#: src/MainWindow.vala:892
+#: src/MainWindow.vala:896
 msgid "Résumé"
 msgstr ""
 
-#: src/MainWindow.vala:892
+#: src/MainWindow.vala:896
 msgid "A one-page résumé with headings for experience and education"
 msgstr ""
 
-#: src/MainWindow.vala:894 src/Widgets/AdvancedDialogs.vala:201
+#: src/MainWindow.vala:898 src/Widgets/AdvancedDialogs.vala:201
 #: src/Widgets/InsertDialogs.vala:471
 msgid "Report"
 msgstr ""
 
-#: src/MainWindow.vala:894
+#: src/MainWindow.vala:898
 msgid "A report with a title, headings and a table of contents"
 msgstr ""
 
-#: src/MainWindow.vala:896
+#: src/MainWindow.vala:900
 msgid "Sample Document"
 msgstr ""
 
-#: src/MainWindow.vala:896
+#: src/MainWindow.vala:900
 msgid "A tour of the formatting Quill offers"
 msgstr ""
 
-#: src/MainWindow.vala:948
+#: src/MainWindow.vala:952
 msgid "Couldn’t create a new document"
 msgstr ""
 
-#: src/MainWindow.vala:959 src/MainWindow.vala:1205
+#: src/MainWindow.vala:963 src/MainWindow.vala:1232
 msgid "Documents"
 msgstr ""
 
-#: src/MainWindow.vala:963
+#: src/MainWindow.vala:967
 msgid "All Files"
 msgstr ""
 
-#: src/MainWindow.vala:971
+#: src/MainWindow.vala:975
 msgid "Open a Document"
 msgstr ""
 
-#: src/MainWindow.vala:1038
+#: src/MainWindow.vala:1042
 msgid "Save the document first to open it in a new window"
 msgstr ""
 
-#: src/MainWindow.vala:1059
+#: src/MainWindow.vala:1063
 #, c-format
 msgid "Save changes to “%s” before opening another document?"
 msgstr ""
 
-#: src/MainWindow.vala:1059 src/MainWindow.vala:1341
+#: src/MainWindow.vala:1063 src/MainWindow.vala:1368
 msgid "Discard"
 msgstr ""
 
-#: src/MainWindow.vala:1073
+#: src/MainWindow.vala:1077
 msgid ""
 "Quill can’t read files straight from an online account. Open it from Files, "
 "or choose it with Open…"
 msgstr ""
 
-#: src/MainWindow.vala:1118
+#: src/MainWindow.vala:1122
 #, c-format
 msgid "Undo %s"
 msgstr ""
 
-#: src/MainWindow.vala:1120
+#: src/MainWindow.vala:1124
 #, c-format
 msgid "Redo %s"
 msgstr ""
 
-#: src/MainWindow.vala:1138
+#: src/MainWindow.vala:1142
 msgid "Unsaved changes"
 msgstr ""
 
-#: src/MainWindow.vala:1149 src/Widgets/FormatBar.vala:422
+#: src/MainWindow.vala:1153 src/Widgets/FormatBar.vala:422
 #: src/Widgets/InsertDialogs.vala:586
 msgid "Page Number"
 msgstr ""
 
-#: src/MainWindow.vala:1150
+#: src/MainWindow.vala:1154
 msgid "Go to Page"
 msgstr ""
 
-#: src/MainWindow.vala:1151
+#: src/MainWindow.vala:1155
 #, c-format
 msgid "This document has %d page."
 msgid_plural "This document has %d pages."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/MainWindow.vala:1157
+#: src/MainWindow.vala:1161
 msgid "Go"
 msgstr ""
 
-#: src/MainWindow.vala:1186
+#: src/MainWindow.vala:1175
+msgid "Reset Default Formatting?"
+msgstr ""
+
+#: src/MainWindow.vala:1176
+msgid ""
+"New documents will use Quill’s built-in fonts, styles and page setup again. "
+"Documents that are already open don’t change."
+msgstr ""
+
+#: src/MainWindow.vala:1180
+msgid "Reset"
+msgstr ""
+
+#: src/MainWindow.vala:1188
+msgid "New documents use the built-in formatting again"
+msgstr ""
+
+#: src/MainWindow.vala:1189
+msgid "Couldn’t reset the default formatting"
+msgstr ""
+
+#: src/MainWindow.vala:1209
 msgid "Actual Size"
 msgstr ""
 
-#: src/MainWindow.vala:1196
+#: src/MainWindow.vala:1219
 msgid "Saving"
 msgstr ""
 
-#: src/MainWindow.vala:1197
+#: src/MainWindow.vala:1220
 msgid "Default file format:"
 msgstr ""
 
-#: src/MainWindow.vala:1199
+#: src/MainWindow.vala:1222
 msgid "Zoom when opening:"
 msgstr ""
 
-#: src/MainWindow.vala:1211
+#: src/MainWindow.vala:1223 src/Widgets/DesignDialog.vala:79
+#: src/Widgets/PageDialogs.vala:89 src/Widgets/StylesDialog.vala:236
+msgid "New Documents"
+msgstr ""
+
+#: src/MainWindow.vala:1224
+msgid "Reset Default Formatting…"
+msgstr ""
+
+#: src/MainWindow.vala:1238
 msgid "Quit"
 msgstr ""
 
-#: src/MainWindow.vala:1212
+#: src/MainWindow.vala:1239
 msgid "Editing"
 msgstr ""
 
-#: src/MainWindow.vala:1215 src/Widgets/DocumentView.vala:1853
+#: src/MainWindow.vala:1242 src/Widgets/DocumentView.vala:1853
 msgid "Cut"
 msgstr ""
 
-#: src/MainWindow.vala:1216 src/Widgets/DocumentView.vala:1854
+#: src/MainWindow.vala:1243 src/Widgets/DocumentView.vala:1854
 msgid "Copy"
 msgstr ""
 
-#: src/MainWindow.vala:1217 src/Widgets/DocumentView.vala:1855
+#: src/MainWindow.vala:1244 src/Widgets/DocumentView.vala:1855
 msgid "Paste"
 msgstr ""
 
-#: src/MainWindow.vala:1218
+#: src/MainWindow.vala:1245
 msgid "Paste Text Only"
 msgstr ""
 
-#: src/MainWindow.vala:1219 src/Widgets/DocumentView.vala:1864
+#: src/MainWindow.vala:1246 src/Widgets/DocumentView.vala:1864
 msgid "Select All"
 msgstr ""
 
 #. --- Character styling ------------------------------------------------------------
-#: src/MainWindow.vala:1220 src/Widgets/FormatBar.vala:125
+#: src/MainWindow.vala:1247 src/Widgets/FormatBar.vala:125
 #: src/Widgets/StylesDialog.vala:56 src/Widgets/StylesDialog.vala:182
 msgid "Bold"
 msgstr ""
 
-#: src/MainWindow.vala:1221 src/Widgets/FormatBar.vala:126
+#: src/MainWindow.vala:1248 src/Widgets/FormatBar.vala:126
 #: src/Widgets/StylesDialog.vala:59 src/Widgets/StylesDialog.vala:185
 msgid "Italic"
 msgstr ""
 
-#: src/MainWindow.vala:1222 src/Widgets/FormatBar.vala:127
+#: src/MainWindow.vala:1249 src/Widgets/FormatBar.vala:127
 #: src/Widgets/StylesDialog.vala:188
 msgid "Underline"
 msgstr ""
 
-#: src/MainWindow.vala:1223
+#: src/MainWindow.vala:1250
 msgid "Paragraphs"
 msgstr ""
 
-#: src/MainWindow.vala:1224 src/Widgets/FormatBar.vala:182
+#: src/MainWindow.vala:1251 src/Widgets/FormatBar.vala:182
 msgid "Align Left"
 msgstr ""
 
-#: src/MainWindow.vala:1225 src/Widgets/FormatBar.vala:182
-#: src/Widgets/StylesDialog.vala:208
+#: src/MainWindow.vala:1252 src/Widgets/FormatBar.vala:182
+#: src/Widgets/ObjectDialogs.vala:132 src/Widgets/StylesDialog.vala:208
 msgid "Centre"
 msgstr ""
 
-#: src/MainWindow.vala:1226 src/Widgets/FormatBar.vala:182
+#: src/MainWindow.vala:1253 src/Widgets/FormatBar.vala:182
 msgid "Align Right"
 msgstr ""
 
-#: src/MainWindow.vala:1227 src/Widgets/FormatBar.vala:182
+#: src/MainWindow.vala:1254 src/Widgets/FormatBar.vala:182
 msgid "Justify"
 msgstr ""
 
-#: src/MainWindow.vala:1228 src/Widgets/FormatBar.vala:205
+#: src/MainWindow.vala:1255 src/Widgets/FormatBar.vala:205
 msgid "Bulleted List"
 msgstr ""
 
-#: src/MainWindow.vala:1229 src/Widgets/FormatBar.vala:206
+#: src/MainWindow.vala:1256 src/Widgets/FormatBar.vala:206
 msgid "Numbered List"
 msgstr ""
 
-#: src/MainWindow.vala:1230 src/Widgets/FormatBar.vala:208
+#: src/MainWindow.vala:1257 src/Widgets/FormatBar.vala:208
 msgid "Increase Indent"
 msgstr ""
 
-#: src/MainWindow.vala:1231 src/Widgets/FormatBar.vala:207
+#: src/MainWindow.vala:1258 src/Widgets/FormatBar.vala:207
 msgid "Decrease Indent"
 msgstr ""
 
-#: src/MainWindow.vala:1232
+#: src/MainWindow.vala:1259
 msgid "Find and View"
 msgstr ""
 
-#: src/MainWindow.vala:1234 src/Widgets/DocumentView.vala:943
+#: src/MainWindow.vala:1261 src/Widgets/DocumentView.vala:943
 #: src/Widgets/DocumentView.vala:945
 msgid "Find and Replace"
 msgstr ""
 
-#: src/MainWindow.vala:1235
+#: src/MainWindow.vala:1262
 msgid "Insert Link…"
 msgstr ""
 
-#: src/MainWindow.vala:1236
+#: src/MainWindow.vala:1263
 msgid "Go to Page…"
 msgstr ""
 
-#: src/MainWindow.vala:1239
+#: src/MainWindow.vala:1266
 msgid "Find Next"
 msgstr ""
 
-#: src/MainWindow.vala:1240
+#: src/MainWindow.vala:1267
 msgid "Find Previous"
 msgstr ""
 
-#: src/MainWindow.vala:1244
+#: src/MainWindow.vala:1271
 msgid "Move Focus out of the Document"
 msgstr ""
 
-#: src/MainWindow.vala:1245
+#: src/MainWindow.vala:1272
 msgid "General"
 msgstr ""
 
-#: src/MainWindow.vala:1271
+#: src/MainWindow.vala:1298
 msgid ""
 "Write and edit documents. Quill is not affiliated with or endorsed by "
 "Microsoft."
 msgstr ""
 
-#: src/MainWindow.vala:1276
+#: src/MainWindow.vala:1303
 msgid "translator-credits"
 msgstr ""
 
-#: src/MainWindow.vala:1278
+#: src/MainWindow.vala:1305
 msgid "Document engine"
 msgstr ""
 
-#: src/MainWindow.vala:1339
+#: src/MainWindow.vala:1366
 msgid "Recover Unsaved Documents?"
 msgstr ""
 
-#: src/MainWindow.vala:1340
+#: src/MainWindow.vala:1367
 #, c-format
 msgid ""
 "Quill closed before these documents were saved:\n"
@@ -724,114 +755,114 @@ msgid ""
 "%s"
 msgstr ""
 
-#: src/MainWindow.vala:1342
+#: src/MainWindow.vala:1369
 msgid "Ask Later"
 msgstr ""
 
-#: src/MainWindow.vala:1343
+#: src/MainWindow.vala:1370
 msgid "Recover"
 msgstr ""
 
-#: src/MainWindow.vala:1376
+#: src/MainWindow.vala:1403
 msgid "plain text"
 msgstr ""
 
-#: src/MainWindow.vala:1384
+#: src/MainWindow.vala:1411
 #, c-format
 msgid "Save as %s?"
 msgstr ""
 
-#: src/MainWindow.vala:1385
+#: src/MainWindow.vala:1412
 msgid ""
 "Fonts, colours, tables, pictures and page layout may be lost. Save a copy as "
 "DOCX or ODT to keep everything."
 msgstr ""
 
-#: src/MainWindow.vala:1389
+#: src/MainWindow.vala:1416
 msgid "Save Anyway"
 msgstr ""
 
-#: src/MainWindow.vala:1404
+#: src/MainWindow.vala:1431
 msgid "If you don’t save, your changes will be permanently lost."
 msgstr ""
 
-#: src/MainWindow.vala:1438
+#: src/MainWindow.vala:1465
 #, c-format
 msgid "Save changes to “%s” before closing?"
 msgstr ""
 
-#: src/MainWindow.vala:1438
+#: src/MainWindow.vala:1465
 msgid "Close Without Saving"
 msgstr ""
 
-#: src/MainWindow.vala:1488
+#: src/MainWindow.vala:1515
 msgid "Save As"
 msgstr ""
 
-#: src/MainWindow.vala:1529
+#: src/MainWindow.vala:1556
 #, c-format
 msgid "Couldn’t print “%s”"
 msgstr ""
 
-#: src/MainWindow.vala:1538
+#: src/MainWindow.vala:1565
 msgid "Export as PDF"
 msgstr ""
 
-#: src/MainWindow.vala:1548
+#: src/MainWindow.vala:1575
 #, c-format
 msgid "Couldn’t export “%s”"
 msgstr ""
 
-#: src/MainWindow.vala:1552
+#: src/MainWindow.vala:1579
 #, c-format
 msgid "Exported “%s”"
 msgstr ""
 
-#: src/MainWindow.vala:1553
+#: src/MainWindow.vala:1580
 msgid "Show in Files"
 msgstr ""
 
-#: src/MainWindow.vala:1563 src/Widgets/AdvancedDialogs.vala:166
+#: src/MainWindow.vala:1590 src/Widgets/AdvancedDialogs.vala:166
 msgid "Untitled"
 msgstr ""
 
-#: src/MainWindow.vala:1582
+#: src/MainWindow.vala:1609
 msgid "PDF Document (.pdf)"
 msgstr ""
 
-#: src/MainWindow.vala:1600
+#: src/MainWindow.vala:1627
 #, c-format
 msgid "Saving as “%s”"
 msgstr ""
 
-#: src/MainWindow.vala:1615
+#: src/MainWindow.vala:1642
 #, c-format
 msgid "Couldn’t save “%s”"
 msgstr ""
 
-#: src/MainWindow.vala:1616
+#: src/MainWindow.vala:1643
 msgid ""
 "Your changes are still in the document. Try saving under another name or in "
 "another folder."
 msgstr ""
 
-#: src/MainWindow.vala:1623 src/Widgets/AdvancedDialogs.vala:43
+#: src/MainWindow.vala:1650 src/Widgets/AdvancedDialogs.vala:43
 #: src/Widgets/ReviewDialogs.vala:68
 msgid "Unknown error"
 msgstr ""
 
-#: src/MainWindow.vala:1624 src/Widgets/AdvancedDialogs.vala:44
+#: src/MainWindow.vala:1651 src/Widgets/AdvancedDialogs.vala:44
 #: src/Widgets/AdvancedDialogs.vala:373 src/Widgets/ReviewDialogs.vala:69
 #: subprojects/oculus-craft/src/Dialogs.vala:122
 msgid "Close"
 msgstr ""
 
-#: src/MainWindow.vala:1639
+#: src/MainWindow.vala:1666
 #, c-format
 msgid "Couldn’t open “%s”"
 msgstr ""
 
-#: src/MainWindow.vala:1640
+#: src/MainWindow.vala:1667
 msgid "The file may be damaged, or in a format Quill can’t read."
 msgstr ""
 
@@ -906,7 +937,7 @@ msgid "Kind:"
 msgstr ""
 
 #: src/Widgets/AdvancedDialogs.vala:92 src/Widgets/AdvancedDialogs.vala:216
-#: src/Widgets/ObjectDialogs.vala:60
+#: src/Widgets/ObjectDialogs.vala:74
 msgid "Title:"
 msgstr ""
 
@@ -1364,7 +1395,8 @@ msgid "Minimalist"
 msgstr ""
 
 #: src/Widgets/DesignDialog.vala:53 src/Widgets/DesignDialog.vala:62
-#: src/Widgets/DesignDialog.vala:67 src/Widgets/ReviewDialogs.vala:157
+#: src/Widgets/DesignDialog.vala:67 src/Widgets/ObjectDialogs.vala:139
+#: src/Widgets/ReviewDialogs.vala:204
 msgid "None"
 msgstr ""
 
@@ -1372,7 +1404,7 @@ msgstr ""
 msgid "Compact"
 msgstr ""
 
-#: src/Widgets/DesignDialog.vala:53 src/Widgets/ObjectDialogs.vala:31
+#: src/Widgets/DesignDialog.vala:53 src/Widgets/ObjectDialogs.vala:42
 msgid "Tight"
 msgstr ""
 
@@ -1437,11 +1469,16 @@ msgid "Page borders:"
 msgstr ""
 
 #: src/Widgets/DesignDialog.vala:80
+msgid "Use this look for new documents"
+msgstr ""
+
+#: src/Widgets/DesignDialog.vala:83
 msgid "Design"
 msgstr ""
 
-#: src/Widgets/DesignDialog.vala:80 src/Widgets/InsertDialogs.vala:114
-#: src/Widgets/ObjectDialogs.vala:64 src/Widgets/PageDialogs.vala:90
+#: src/Widgets/DesignDialog.vala:83 src/Widgets/InsertDialogs.vala:114
+#: src/Widgets/ObjectDialogs.vala:78 src/Widgets/ObjectDialogs.vala:154
+#: src/Widgets/PageDialogs.vala:93
 msgid "Apply"
 msgstr ""
 
@@ -1537,7 +1574,7 @@ msgid "Paste as Plain Text"
 msgstr ""
 
 #: src/Widgets/FormatBar.vala:63 src/Widgets/InsertDialogs.vala:235
-#: src/Widgets/InsertDialogs.vala:581
+#: src/Widgets/InsertDialogs.vala:581 src/Widgets/ObjectDialogs.vala:148
 msgid "Table"
 msgstr ""
 
@@ -1683,87 +1720,91 @@ msgstr ""
 msgid "Delete Table"
 msgstr ""
 
-#: src/Widgets/FormatBar.vala:466
+#: src/Widgets/FormatBar.vala:461
+msgid "Table Properties…"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:469
 msgid "Yellow"
 msgstr ""
 
-#: src/Widgets/FormatBar.vala:466
+#: src/Widgets/FormatBar.vala:469
 msgid "Bright Green"
 msgstr ""
 
-#: src/Widgets/FormatBar.vala:466
+#: src/Widgets/FormatBar.vala:469
 msgid "Turquoise"
 msgstr ""
 
-#: src/Widgets/FormatBar.vala:466
+#: src/Widgets/FormatBar.vala:469
 msgid "Pink"
 msgstr ""
 
-#: src/Widgets/FormatBar.vala:466
+#: src/Widgets/FormatBar.vala:469
 msgid "Blue"
 msgstr ""
 
-#: src/Widgets/FormatBar.vala:466
+#: src/Widgets/FormatBar.vala:469
 msgid "Red"
 msgstr ""
 
-#: src/Widgets/FormatBar.vala:466
+#: src/Widgets/FormatBar.vala:469
 msgid "Dark Blue"
 msgstr ""
 
-#: src/Widgets/FormatBar.vala:466
+#: src/Widgets/FormatBar.vala:469
 msgid "Teal"
 msgstr ""
 
-#: src/Widgets/FormatBar.vala:466
+#: src/Widgets/FormatBar.vala:469
 msgid "Green"
 msgstr ""
 
-#: src/Widgets/FormatBar.vala:466
+#: src/Widgets/FormatBar.vala:469
 msgid "Violet"
 msgstr ""
 
-#: src/Widgets/FormatBar.vala:466
+#: src/Widgets/FormatBar.vala:469
 msgid "Dark Red"
 msgstr ""
 
-#: src/Widgets/FormatBar.vala:466
+#: src/Widgets/FormatBar.vala:469
 msgid "Dark Yellow"
 msgstr ""
 
-#: src/Widgets/FormatBar.vala:466
+#: src/Widgets/FormatBar.vala:469
 msgid "Gray 50%"
 msgstr ""
 
-#: src/Widgets/FormatBar.vala:466
+#: src/Widgets/FormatBar.vala:469
 msgid "Gray 25%"
 msgstr ""
 
-#: src/Widgets/FormatBar.vala:466
+#: src/Widgets/FormatBar.vala:469
 msgid "Black"
 msgstr ""
 
-#: src/Widgets/FormatBar.vala:473
+#: src/Widgets/FormatBar.vala:476
 msgid "No Highlight"
 msgstr ""
 
-#: src/Widgets/FormatBar.vala:494
+#: src/Widgets/FormatBar.vala:497
 msgid "Sentence case"
 msgstr ""
 
-#: src/Widgets/FormatBar.vala:494
+#: src/Widgets/FormatBar.vala:497
 msgid "lowercase"
 msgstr ""
 
-#: src/Widgets/FormatBar.vala:494
+#: src/Widgets/FormatBar.vala:497
 msgid "UPPERCASE"
 msgstr ""
 
-#: src/Widgets/FormatBar.vala:494
+#: src/Widgets/FormatBar.vala:497
 msgid "Capitalize Each Word"
 msgstr ""
 
-#: src/Widgets/FormatBar.vala:494
+#: src/Widgets/FormatBar.vala:497
 msgid "tOGGLE cASE"
 msgstr ""
 
@@ -2172,7 +2213,7 @@ msgid "Run-in"
 msgstr ""
 
 #: src/Widgets/InsertDialogs.vala:562 src/Widgets/InsertDialogs.vala:564
-#: src/Widgets/ObjectDialogs.vala:57
+#: src/Widgets/ObjectDialogs.vala:71
 msgid "Layout"
 msgstr ""
 
@@ -2323,84 +2364,136 @@ msgstr ""
 msgid "The merge failed."
 msgstr ""
 
-#: src/Widgets/ObjectDialogs.vala:23
+#: src/Widgets/ObjectDialogs.vala:28
+msgid "Width in inches"
+msgstr ""
+
+#: src/Widgets/ObjectDialogs.vala:29
+msgid "Height in inches"
+msgstr ""
+
+#: src/Widgets/ObjectDialogs.vala:34
 msgid "Rotation in degrees"
 msgstr ""
 
-#: src/Widgets/ObjectDialogs.vala:31
+#: src/Widgets/ObjectDialogs.vala:42
 msgid "In Line with Text"
 msgstr ""
 
-#: src/Widgets/ObjectDialogs.vala:31
+#: src/Widgets/ObjectDialogs.vala:42
 msgid "Square"
 msgstr ""
 
-#: src/Widgets/ObjectDialogs.vala:31
+#: src/Widgets/ObjectDialogs.vala:42
 msgid "Through"
 msgstr ""
 
-#: src/Widgets/ObjectDialogs.vala:32
+#: src/Widgets/ObjectDialogs.vala:43
 msgid "Top and Bottom"
 msgstr ""
 
-#: src/Widgets/ObjectDialogs.vala:32
+#: src/Widgets/ObjectDialogs.vala:43
 msgid "Behind Text"
 msgstr ""
 
-#: src/Widgets/ObjectDialogs.vala:32
+#: src/Widgets/ObjectDialogs.vala:43
 msgid "In Front of Text"
 msgstr ""
 
-#: src/Widgets/ObjectDialogs.vala:36
+#: src/Widgets/ObjectDialogs.vala:47
 msgid "Title (optional)"
 msgstr ""
 
-#: src/Widgets/ObjectDialogs.vala:37
+#: src/Widgets/ObjectDialogs.vala:48
 msgid "Alternative text title"
 msgstr ""
 
-#: src/Widgets/ObjectDialogs.vala:39
+#: src/Widgets/ObjectDialogs.vala:50
 msgid "Describe this for people who can’t see it"
 msgstr ""
 
-#: src/Widgets/ObjectDialogs.vala:42
+#: src/Widgets/ObjectDialogs.vala:53
 msgid "Alternative text"
 msgstr ""
 
-#: src/Widgets/ObjectDialogs.vala:53
+#: src/Widgets/ObjectDialogs.vala:64
+msgid "Size"
+msgstr ""
+
+#: src/Widgets/ObjectDialogs.vala:65
+msgid "Width (in):"
+msgstr ""
+
+#: src/Widgets/ObjectDialogs.vala:66
+msgid "Height (in):"
+msgstr ""
+
+#: src/Widgets/ObjectDialogs.vala:67
 msgid "Rotation"
 msgstr ""
 
-#: src/Widgets/ObjectDialogs.vala:54
+#: src/Widgets/ObjectDialogs.vala:68
 msgid "Angle (°):"
 msgstr ""
 
-#: src/Widgets/ObjectDialogs.vala:55
+#: src/Widgets/ObjectDialogs.vala:69
 msgid "Flip horizontally:"
 msgstr ""
 
-#: src/Widgets/ObjectDialogs.vala:56
+#: src/Widgets/ObjectDialogs.vala:70
 msgid "Flip vertically:"
 msgstr ""
 
-#: src/Widgets/ObjectDialogs.vala:58
+#: src/Widgets/ObjectDialogs.vala:72
 msgid "Wrap text:"
 msgstr ""
 
-#: src/Widgets/ObjectDialogs.vala:59
+#: src/Widgets/ObjectDialogs.vala:73
 msgid "Alternative Text"
 msgstr ""
 
-#: src/Widgets/ObjectDialogs.vala:61
+#: src/Widgets/ObjectDialogs.vala:75
 msgid "Description:"
 msgstr ""
 
-#: src/Widgets/ObjectDialogs.vala:62
+#: src/Widgets/ObjectDialogs.vala:76
 msgid "Decorative:"
 msgstr ""
 
-#: src/Widgets/ObjectDialogs.vala:64
+#: src/Widgets/ObjectDialogs.vala:78
 msgid "Format Object"
+msgstr ""
+
+#: src/Widgets/ObjectDialogs.vala:132 src/Widgets/StylesDialog.vala:208
+msgid "Left"
+msgstr ""
+
+#: src/Widgets/ObjectDialogs.vala:132 src/Widgets/StylesDialog.vala:208
+msgid "Right"
+msgstr ""
+
+#: src/Widgets/ObjectDialogs.vala:139
+msgid "Around"
+msgstr ""
+
+#: src/Widgets/ObjectDialogs.vala:142
+msgid "Repeat as header row at the top of each page"
+msgstr ""
+
+#: src/Widgets/ObjectDialogs.vala:149 src/Widgets/StylesDialog.vala:231
+msgid "Alignment:"
+msgstr ""
+
+#: src/Widgets/ObjectDialogs.vala:150
+msgid "Text wrapping:"
+msgstr ""
+
+#: src/Widgets/ObjectDialogs.vala:151
+msgid "Row"
+msgstr ""
+
+#: src/Widgets/ObjectDialogs.vala:154
+msgid "Table Properties"
 msgstr ""
 
 #: src/Widgets/PageDialogs.vala:42
@@ -2468,30 +2561,34 @@ msgid "Line between columns:"
 msgstr ""
 
 #: src/Widgets/PageDialogs.vala:90
+msgid "Use these settings for new documents"
+msgstr ""
+
+#: src/Widgets/PageDialogs.vala:93
 msgid "Page Setup"
 msgstr ""
 
-#: src/Widgets/PageDialogs.vala:123
+#: src/Widgets/PageDialogs.vala:130
 msgid "Pages:"
 msgstr ""
 
-#: src/Widgets/PageDialogs.vala:123
+#: src/Widgets/PageDialogs.vala:130
 msgid "Words:"
 msgstr ""
 
-#: src/Widgets/PageDialogs.vala:123
+#: src/Widgets/PageDialogs.vala:130
 msgid "Characters (no spaces):"
 msgstr ""
 
-#: src/Widgets/PageDialogs.vala:124
+#: src/Widgets/PageDialogs.vala:131
 msgid "Characters (with spaces):"
 msgstr ""
 
-#: src/Widgets/PageDialogs.vala:124
+#: src/Widgets/PageDialogs.vala:131
 msgid "Paragraphs:"
 msgstr ""
 
-#: src/Widgets/PageDialogs.vala:124
+#: src/Widgets/PageDialogs.vala:131
 msgid "Lines:"
 msgstr ""
 
@@ -2541,51 +2638,60 @@ msgstr ""
 msgid "Choose Revised Document"
 msgstr ""
 
-#: src/Widgets/ReviewDialogs.vala:106
+#: src/Widgets/ReviewDialogs.vala:107
 msgid "No problems found. Nothing needs attention."
 msgstr ""
 
-#: src/Widgets/ReviewDialogs.vala:114
+#: src/Widgets/ReviewDialogs.vala:115
 msgid "Suggestion"
 msgstr ""
 
-#: src/Widgets/ReviewDialogs.vala:114
+#: src/Widgets/ReviewDialogs.vala:115
 msgid "Needs attention"
 msgstr ""
 
-#: src/Widgets/ReviewDialogs.vala:125
+#. Go To puts the caret (or the selection) where the problem is; the action then fixes it there.
+#: src/Widgets/ReviewDialogs.vala:130
+msgid "Go To"
+msgstr ""
+
+#: src/Widgets/ReviewDialogs.vala:138
+msgid "Fix"
+msgstr ""
+
+#: src/Widgets/ReviewDialogs.vala:153
 msgid "Check Accessibility"
 msgstr ""
 
-#: src/Widgets/ReviewDialogs.vala:139
+#: src/Widgets/ReviewDialogs.vala:186
 msgid "Comments:"
 msgstr ""
 
-#: src/Widgets/ReviewDialogs.vala:139
+#: src/Widgets/ReviewDialogs.vala:186
 msgid "Tracked changes:"
 msgstr ""
 
-#: src/Widgets/ReviewDialogs.vala:139
+#: src/Widgets/ReviewDialogs.vala:186
 msgid "Hidden text:"
 msgstr ""
 
-#: src/Widgets/ReviewDialogs.vala:145 src/Widgets/ReviewDialogs.vala:159
+#: src/Widgets/ReviewDialogs.vala:192 src/Widgets/ReviewDialogs.vala:206
 msgid "Remove"
 msgstr ""
 
-#: src/Widgets/ReviewDialogs.vala:157
+#: src/Widgets/ReviewDialogs.vala:204
 msgid "Present"
 msgstr ""
 
-#: src/Widgets/ReviewDialogs.vala:166
+#: src/Widgets/ReviewDialogs.vala:213
 msgid "Author and properties:"
 msgstr ""
 
-#: src/Widgets/ReviewDialogs.vala:167
+#: src/Widgets/ReviewDialogs.vala:214
 msgid "Remove these before sharing the document."
 msgstr ""
 
-#: src/Widgets/ReviewDialogs.vala:172
+#: src/Widgets/ReviewDialogs.vala:219
 msgid "Inspect Document"
 msgstr ""
 
@@ -2640,7 +2746,7 @@ msgid "Show %s in the Styles list"
 msgstr ""
 
 #: src/Widgets/StylesDialog.vala:109 src/Widgets/StylesDialog.vala:223
-#: src/Widgets/StylesDialog.vala:235
+#: src/Widgets/StylesDialog.vala:240
 msgid "Modify Style"
 msgstr ""
 
@@ -2671,18 +2777,10 @@ msgid "Keep current"
 msgstr ""
 
 #: src/Widgets/StylesDialog.vala:208
-msgid "Left"
-msgstr ""
-
-#: src/Widgets/StylesDialog.vala:208
-msgid "Right"
-msgstr ""
-
-#: src/Widgets/StylesDialog.vala:208
 msgid "Justified"
 msgstr ""
 
-#: src/Widgets/StylesDialog.vala:223 src/Widgets/StylesDialog.vala:235
+#: src/Widgets/StylesDialog.vala:223 src/Widgets/StylesDialog.vala:240
 msgid "New Style"
 msgstr ""
 
@@ -2710,16 +2808,16 @@ msgstr ""
 msgid "Paragraph"
 msgstr ""
 
-#: src/Widgets/StylesDialog.vala:231
-msgid "Alignment:"
-msgstr ""
-
 #: src/Widgets/StylesDialog.vala:232
 msgid "Space before (pt):"
 msgstr ""
 
 #: src/Widgets/StylesDialog.vala:233
 msgid "Space after (pt):"
+msgstr ""
+
+#: src/Widgets/StylesDialog.vala:234
+msgid "New documents based on this template"
 msgstr ""
 
 #: src/Widgets/TextCanvas.vala:27

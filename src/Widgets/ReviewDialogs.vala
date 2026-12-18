@@ -100,8 +100,9 @@ namespace Quill.ReviewDialogs {
         if (report == null) {
             return;
         }
-        var list = new Gtk.Box (Gtk.Orientation.VERTICAL, 12) { width_request = 380 };
+        var list = new Gtk.Box (Gtk.Orientation.VERTICAL, 12) { width_request = 440 };
         var issues = report.has_member ("issues") ? report.get_array_member ("issues") : null;
+        Panel? panel = null;
         if (issues == null || issues.get_length () == 0) {
             list.append (new Gtk.Label (_("No problems found. Nothing needs attention.")) { halign = Gtk.Align.START });
         } else {
@@ -113,16 +114,62 @@ namespace Quill.ReviewDialogs {
                 };
                 var sub = new Gtk.Label (tip ? _("Suggestion") : _("Needs attention")) { halign = Gtk.Align.START };
                 sub.add_css_class ("dim-label");
-                var col = new Gtk.Box (Gtk.Orientation.VERTICAL, 2);
+                var col = new Gtk.Box (Gtk.Orientation.VERTICAL, 2) { hexpand = true };
                 col.append (text);
                 col.append (sub);
+                var fix = issue.get_string_member_with_default ("fix", "");
+                if (fix != "") {
+                    col.append (new Gtk.Label (fix) { halign = Gtk.Align.START, xalign = 0, wrap = true });
+                }
                 var row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 12);
                 row.append (new Gtk.Image.from_icon_name (tip ? "dialog-information" : "dialog-warning") { pixel_size = 24, valign = Gtk.Align.START });
                 row.append (col);
+
+                // Go To puts the caret (or the selection) where the problem is; the action then fixes it there.
+                var buttons = new Gtk.Box (Gtk.Orientation.VERTICAL, 6) { valign = Gtk.Align.START };
+                var go = new Gtk.Button.with_label (_("Go To"));
+                go.clicked.connect (() => {
+                    panel.destroy ();
+                    go_to_issue.begin (view, issue, false);
+                });
+                buttons.append (go);
+                if (issue.has_member ("action") && issue.get_member ("action").get_node_type () == Json.NodeType.OBJECT) {
+                    var action = issue.get_object_member ("action");
+                    var fix_button = new Gtk.Button.with_label (action.get_string_member_with_default ("label", _("Fix")));
+                    fix_button.clicked.connect (() => {
+                        panel.destroy ();
+                        go_to_issue.begin (view, issue, true, parent);
+                    });
+                    buttons.append (fix_button);
+                }
+                row.append (buttons);
                 list.append (row);
             }
         }
-        new Panel (_("Check Accessibility"), list).show_over (parent);
+        var scroller = new Gtk.ScrolledWindow () {
+            child = list, min_content_height = 120, max_content_height = 420, propagate_natural_height = true,
+            hscrollbar_policy = Gtk.PolicyType.NEVER
+        };
+        panel = new Panel (_("Check Accessibility"), scroller, 520);
+        panel.show_over (parent);
+    }
+
+    /** Moves to an accessibility finding; with `fix`, runs its action there and checks again. */
+    private async void go_to_issue (DocumentView view, Json.Object issue, bool fix, Gtk.Widget? parent = null) {
+        if (issue.has_member ("select") && issue.get_member ("select").get_node_type () == Json.NodeType.OBJECT) {
+            yield view.run ("select.range", Json.to_string (issue.get_member ("select"), false), true);
+        } else if (issue.has_member ("pos") && issue.get_member ("pos").get_node_type () == Json.NodeType.OBJECT) {
+            var b = new Json.Builder ();
+            b.begin_object ().set_member_name ("pos").add_value (issue.get_member ("pos").copy ()).end_object ();
+            yield view.run ("caret.set", Json.to_string (b.get_root (), false), true);
+        }
+        if (!fix) {
+            return;
+        }
+        var action = issue.get_object_member ("action");
+        var params_json = action.has_member ("params") ? Json.to_string (action.get_member ("params"), false) : "{}";
+        yield view.run (action.get_string_member_with_default ("command", ""), params_json, true);
+        yield accessibility (view, parent);
     }
 
     /** Inspect Document: what a copy would carry along, with buttons to remove it. */
