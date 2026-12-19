@@ -50,11 +50,16 @@ public class Quill.Engine.Session : OculusCraft.EngineSession {
     }
 
     public Session () {
-        base ("quill-engine", () => new Handle ());
+        base ("quill-engine", create_handle);
     }
 
-    private void submit (owned JobFunc func) {
-        worker.submit ((handle) => func (((Handle) handle).engine));
+    // Static, so it holds no reference to the session: a lambda here would capture `this` before it exists.
+    private static Object create_handle () {
+        return new Handle ();
+    }
+
+    private async void on_engine (owned JobFunc func) {
+        yield run_on_worker ((handle) => func (((Handle) handle).engine));
     }
 
     /**
@@ -63,9 +68,7 @@ public class Quill.Engine.Session : OculusCraft.EngineSession {
      */
     public async OpenResult open (string path) {
         var result = new OpenResult ();
-        SourceFunc resume = open.callback;
-
-        submit ((handle) => {
+        yield on_engine ((handle) => {
             var status = handle.open (path);
             if (status == QuillEngine.Status.OK) {
                 result.ok = true;
@@ -77,10 +80,7 @@ public class Quill.Engine.Session : OculusCraft.EngineSession {
                 result.ok = false;
                 result.error = handle.error ();
             }
-            Idle.add ((owned) resume);
         });
-
-        yield;
         return result;
     }
 
@@ -90,9 +90,7 @@ public class Quill.Engine.Session : OculusCraft.EngineSession {
      */
     public async OpenResult new_document (string? template = null) {
         var result = new OpenResult ();
-        SourceFunc resume = new_document.callback;
-
-        submit ((handle) => {
+        yield on_engine ((handle) => {
             var status = handle.new_document (template);
             if (status == QuillEngine.Status.OK) {
                 result.ok = true;
@@ -103,10 +101,7 @@ public class Quill.Engine.Session : OculusCraft.EngineSession {
                 result.ok = false;
                 result.error = handle.error ();
             }
-            Idle.add ((owned) resume);
         });
-
-        yield;
         return result;
     }
 
@@ -116,16 +111,27 @@ public class Quill.Engine.Session : OculusCraft.EngineSession {
      */
     public async Rendered? render (int page, double scale, Cancellable? cancellable = null) {
         Rendered? texture = null;
-        SourceFunc resume = render.callback;
-
-        submit ((handle) => {
+        yield on_engine ((handle) => {
             if (cancellable == null || !cancellable.is_cancelled ()) {
                 texture = rasterise (handle, page, scale);
             }
-            Idle.add ((owned) resume);
         });
+        return texture;
+    }
 
-        yield;
+    /**
+     * Renders a `w` x `h` pixel tile whose top-left is pixel (`x`, `y`) of the page at `scale` (as for
+     * `render`). Returns null if cancelled before the worker reached it, or on error.
+     */
+    public async Rendered? render_tile (int page, double scale, int x, int y, int w, int h,
+                                        Cancellable? cancellable = null) {
+        Rendered? texture = null;
+        yield on_engine ((handle) => {
+            if (cancellable == null || !cancellable.is_cancelled ()) {
+                var image = handle.render_tile (page, (float) (scale * 96.0 / 72.0), x, y, w, h);
+                texture = image != null ? to_rendered (image) : null;
+            }
+        });
         return texture;
     }
 
@@ -154,9 +160,7 @@ public class Quill.Engine.Session : OculusCraft.EngineSession {
      */
     public async ExecResult execute (string command, string? params_json = null) {
         var result = new ExecResult ();
-        SourceFunc resume = execute.callback;
-
-        submit ((handle) => {
+        yield on_engine ((handle) => {
             var status = handle.run (command, params_json);
             result.ok = status == QuillEngine.Status.OK;
             if (result.ok) {
@@ -171,31 +175,20 @@ public class Quill.Engine.Session : OculusCraft.EngineSession {
                 result.sizes = read_sizes (handle);
                 known_pages = result.sizes.length;
             }
-            Idle.add ((owned) resume);
         });
-
-        yield;
         return result;
     }
 
     private static Rendered? rasterise (QuillEngine.Session handle, int page, double scale) {
         var image = handle.render_page (page, (float) (scale * 96.0 / 72.0));
-        if (image == null) {
-            return null;
-        }
+        return image != null ? to_rendered (image) : null;
+    }
 
+    private static Rendered to_rendered (QuillEngine.Image image) {
         unowned uint8[] pixels = (uint8[]) image.pixels ();
         pixels.length = (int) image.len ();
-        // Copy: the image is freed when this function returns.
-        var bytes = new Bytes (pixels);
-
-        var texture = new Gdk.MemoryTexture (
-            (int) image.width (),
-            (int) image.height (),
-            Gdk.MemoryFormat.R8G8B8A8_PREMULTIPLIED,
-            bytes,
-            image.stride ()
-        );
+        // Copied: the image is freed when the caller's job ends.
+        var texture = OculusCraft.Raster.texture (pixels, (int) image.width (), (int) image.height (), image.stride ());
         return new Rendered () { texture = texture, revision = image.revision () };
     }
 }

@@ -83,6 +83,7 @@ namespace Quill.ObjectDialogs {
                          alt_touched, text.text, title.text, decorative.active);
         });
         dialog.show_over (parent);
+        form.child_focus (Gtk.DirectionType.TAB_FORWARD);
     }
 
     public async void apply_format (DocumentView view, bool resize, double width, double height, bool rotate, double degrees, bool flip_h, bool flip_v,
@@ -162,5 +163,6 @@ namespace Quill.ObjectDialogs {
             view.run.begin ("table.properties", Json.to_string (b.get_root (), false), false);
         });
         dialog.show_over (parent);
+        form.child_focus (Gtk.DirectionType.TAB_FORWARD);
     }
 }

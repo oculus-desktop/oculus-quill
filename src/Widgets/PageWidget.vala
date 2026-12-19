@@ -33,6 +33,22 @@ public class Quill.PageWidget : Gtk.Widget {
     private Engine.EditState.Rect[] selection = {};
     /** Widget pixels per point: zoom * 96 / 72. */
     private double px_per_pt = 96.0 / 72.0;
+    private double zoom_now = 1.0;
+
+    // Tiles: a page too big to raster whole is drawn in tiles over the small raster of the whole page.
+    // `tile_layers` holds the scale tiles are being drawn at and the one before it, so a zoom keeps showing
+    // the old tiles, stretched, until the new ones arrive.
+    private struct TileLayer {
+        public double scale;    // tile raster scale (device pixels per CSS pixel at 100%)
+        public double zoom;     // the view's zoom when this layer was set
+        public int raster_width;
+        public int raster_height;
+    }
+    private OculusCraft.LruCache<Engine.Session.Rendered>? tile_cache = null;
+    private TileLayer current_layer;
+    private TileLayer previous_layer;
+    private bool has_tiles = false;
+    private bool has_previous_tiles = false;
 
     private int page_width = 816;
     private int page_height = 1056;
@@ -69,6 +85,7 @@ public class Quill.PageWidget : Gtk.Widget {
     }
 
     public void set_zoom (double zoom) {
+        zoom_now = zoom;
         px_per_pt = zoom * 96.0 / 72.0;
         queue_draw ();
     }
@@ -143,6 +160,68 @@ public class Quill.PageWidget : Gtk.Widget {
         return has_caret;
     }
 
+    /**
+     * Draws this page in tiles from `cache` at `scale` (the view's zoom is `zoom`); `raster_width` x
+     * `raster_height` is the page's raster at that scale.
+     */
+    public void use_tiles (OculusCraft.LruCache<Engine.Session.Rendered> cache, double scale, double zoom,
+                           int raster_width, int raster_height) {
+        tile_cache = cache;
+        if (has_tiles && ViewMath.same_scale (current_layer.scale, scale)) {
+            current_layer.zoom = zoom;
+            current_layer.raster_width = raster_width;
+            current_layer.raster_height = raster_height;
+            return;
+        }
+        if (has_tiles) {
+            previous_layer = current_layer;
+            has_previous_tiles = true;
+        }
+        current_layer = TileLayer () { scale = scale, zoom = zoom, raster_width = raster_width, raster_height = raster_height };
+        has_tiles = true;
+        queue_draw ();
+    }
+
+    /** Goes back to one raster for the whole page. */
+    public void stop_tiles () {
+        if (has_tiles) {
+            has_tiles = false;
+            has_previous_tiles = false;
+            tile_cache = null;
+            queue_draw ();
+        }
+    }
+
+    public bool tiled {
+        get { return has_tiles; }
+    }
+
+    public string tile_key_for (double scale, int column, int row) {
+        return ViewMath.tile_key (index, scale, column, row);
+    }
+
+    private void draw_tiles (Gtk.Snapshot snapshot, TileLayer layer) {
+        int columns = (layer.raster_width + ViewMath.TILE_SIZE - 1) / ViewMath.TILE_SIZE;
+        int rows = (layer.raster_height + ViewMath.TILE_SIZE - 1) / ViewMath.TILE_SIZE;
+        // Widget pixels per raster pixel at the zoom now, so tiles from an earlier zoom are stretched to fit.
+        double per_raster_px = zoom_now / layer.scale;
+        for (int row = 0; row < rows; row++) {
+            for (int column = 0; column < columns; column++) {
+                // peek: drawing what is cached must not count as using it, or off-screen tiles would never age out.
+                var tile = tile_cache.peek (tile_key_for (layer.scale, column, row));
+                if (tile == null) {
+                    continue;
+                }
+                var rect = Graphene.Rect ().init (
+                    (float) (column * ViewMath.TILE_SIZE * per_raster_px),
+                    (float) (row * ViewMath.TILE_SIZE * per_raster_px),
+                    (float) (tile.texture.get_width () * per_raster_px),
+                    (float) (tile.texture.get_height () * per_raster_px));
+                snapshot.append_scaled_texture (tile.texture, Gsk.ScalingFilter.TRILINEAR, rect);
+            }
+        }
+    }
+
     /** Drops the raster and cancels any render in flight, to bound memory for far-away pages. */
     public void release () {
         if (pending != null) {
@@ -175,10 +254,16 @@ public class Quill.PageWidget : Gtk.Widget {
         if (texture != null) {
             snapshot.append_scaled_texture (texture, Gsk.ScalingFilter.TRILINEAR, bounds);
         }
+        if (has_tiles && tile_cache != null) {
+            if (has_previous_tiles) {
+                draw_tiles (snapshot, previous_layer);
+            }
+            draw_tiles (snapshot, current_layer);
+        }
 
         // Selection: the accent colour, see-through so the text stays readable.
         if (has_object) {
-            var accent = Adw.StyleManager.get_default ().get_accent_color ().to_rgba ();
+            var accent = get_color ();
             var frame = Graphene.Rect ().init ((float) (object_rect.x * px_per_pt), (float) (object_rect.y * px_per_pt),
                 (float) (object_rect.w * px_per_pt), (float) (object_rect.h * px_per_pt));
             var colors = new Gdk.RGBA[] { accent, accent, accent, accent };
@@ -194,7 +279,7 @@ public class Quill.PageWidget : Gtk.Widget {
                 snapshot.append_border (Gsk.RoundedRect ().init_from_rect (box, 0), widths, colors);
             }
         } else if (selection.length > 0) {
-            var accent = Adw.StyleManager.get_default ().get_accent_color ().to_rgba ();
+            var accent = get_color ();
             accent.alpha = 0.32f;
             foreach (var r in selection) {
                 snapshot.append_color (accent, Graphene.Rect ().init (
@@ -204,7 +289,7 @@ public class Quill.PageWidget : Gtk.Widget {
         }
 
         if (has_ghost) {
-            var accent = Adw.StyleManager.get_default ().get_accent_color ().to_rgba ();
+            var accent = get_color ();
             var frame = Graphene.Rect ().init ((float) (ghost_rect.x * px_per_pt), (float) (ghost_rect.y * px_per_pt),
                 (float) (ghost_rect.w * px_per_pt), (float) (ghost_rect.h * px_per_pt));
             var fill = accent;

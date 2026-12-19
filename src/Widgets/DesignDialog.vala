@@ -92,6 +92,7 @@ namespace Quill.DesignDialog {
                 (int) borders.selected, make_default.active);
         });
         dialog.show_over (parent);
+        form.child_focus (Gtk.DirectionType.TAB_FORWARD);
     }
 
     private async void apply_choices (DocumentView view, string? theme, string? colors, string? style_set,

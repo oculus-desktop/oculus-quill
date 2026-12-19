@@ -97,6 +97,7 @@ namespace Quill.PageDialogs {
                 (int) count.value, gap.value * 72, line.active, make_default.active);
         });
         dialog.show_over (parent);
+        form.child_focus (Gtk.DirectionType.TAB_FORWARD);
     }
 
     private async void apply_page_setup (DocumentView view, string paper, bool landscape, double[] m,

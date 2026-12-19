@@ -135,6 +135,61 @@ void test_current_page () {
     assert (ViewMath.current_page (ViewMath.layout_pages ({}, 10, 20), 0, 700) == 0);
 }
 
+void test_tile_mode_starts_when_the_raster_is_big () {
+    // Letter at 100%: 1 MP, whole. At 4x on a 1x display: 13.8 MP, tiles.
+    assert (!ViewMath.use_tiles (816, 1056, 1.0, 1.0));
+    assert (!ViewMath.use_tiles (816, 1056, 2.0, 1.0));
+    assert (ViewMath.use_tiles (816, 1056, 4.0, 1.0));
+    assert (ViewMath.use_tiles (816, 1056, 2.0, 2.0));
+    assert (!ViewMath.use_tiles (0, 0, 1.0, 1.0));
+}
+
+void test_base_raster_is_small () {
+    var scale = ViewMath.base_scale (816, 1056, 4.0, 2.0);
+    assert (816 * scale * 1056 * scale <= ViewMath.BASE_PIXELS * 1.01);
+    // A page that is small anyway keeps its scale.
+    assert_close (ViewMath.base_scale (100, 100, 1.0, 1.0), 1.0);
+    assert_close (ViewMath.tile_scale (4.0, 2.0), 8.0);
+    assert_close (ViewMath.tile_scale (4.0, 4.0), ViewMath.MAX_TILE_SCALE);
+}
+
+void test_tile_range () {
+    // A 2000 x 3000 raster is 4 x 6 tiles of 512.
+    var all = ViewMath.tile_range (0, 0, 2000, 3000, 2000, 3000);
+    assert (all.first_column == 0 && all.last_column == 3 && all.first_row == 0 && all.last_row == 5);
+    assert (all.count () == 24);
+
+    // Inside one tile.
+    var one = ViewMath.tile_range (10, 10, 100, 100, 2000, 3000);
+    assert (one.count () == 1);
+
+    // Exactly one tile's edge: x1 = 512 is the end of tile 0, not the start of tile 1.
+    var edge = ViewMath.tile_range (0, 0, 512, 512, 2000, 3000);
+    assert (edge.count () == 1);
+    var crossing = ViewMath.tile_range (500, 0, 520, 10, 2000, 3000);
+    assert (crossing.first_column == 0 && crossing.last_column == 1);
+
+    // A margin of one tile, kept inside the page.
+    var padded = ViewMath.tile_range (600, 1100, 700, 1200, 2000, 3000, 1);
+    assert (padded.first_column == 0 && padded.last_column == 2 && padded.first_row == 1 && padded.last_row == 3);
+    var corner = ViewMath.tile_range (0, 0, 10, 10, 2000, 3000, 2);
+    assert (corner.first_column == 0 && corner.first_row == 0 && corner.last_column == 2 && corner.last_row == 2);
+
+    // Nothing to see, or off the page.
+    assert (ViewMath.tile_range (-50, -50, 0, 0, 2000, 3000).is_empty ());
+    assert (ViewMath.tile_range (2000, 0, 2100, 100, 2000, 3000).is_empty ());
+    assert (ViewMath.tile_range (5, 5, 5, 50, 2000, 3000).is_empty ());
+}
+
+void test_tile_extent_and_key () {
+    assert (ViewMath.tile_extent (0, 2000) == 512);
+    assert (ViewMath.tile_extent (3, 2000) == 2000 - 3 * 512);
+    assert (ViewMath.tile_extent (4, 2000) == 0);
+    assert (ViewMath.raster_side (816, 4.0) == 3264);
+    assert (ViewMath.tile_key (2, 1.5, 3, 4) == "2:1500:3:4");
+    assert (ViewMath.tile_key (2, 1.5, 3, 4) != ViewMath.tile_key (2, 2.0, 3, 4));
+}
+
 void main (string[] args) {
     Test.init (ref args);
     Test.add_func ("/viewmath/clamp-zoom", test_clamp_zoom);
@@ -145,6 +200,10 @@ void main (string[] args) {
     Test.add_func ("/viewmath/render-scale/side-limit", test_render_scale_respects_side_limit);
     Test.add_func ("/viewmath/render-scale/bad-input", test_render_scale_bad_input);
     Test.add_func ("/viewmath/same-scale", test_same_scale);
+    Test.add_func ("/viewmath/tiles/mode", test_tile_mode_starts_when_the_raster_is_big);
+    Test.add_func ("/viewmath/tiles/base", test_base_raster_is_small);
+    Test.add_func ("/viewmath/tiles/range", test_tile_range);
+    Test.add_func ("/viewmath/tiles/extent-key", test_tile_extent_and_key);
     Test.add_func ("/viewmath/layout", test_layout_pages);
     Test.add_func ("/viewmath/visible-range", test_visible_range);
     Test.add_func ("/viewmath/visible-range/edges", test_visible_range_edges_are_exclusive);

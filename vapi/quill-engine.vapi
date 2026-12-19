@@ -35,6 +35,8 @@ namespace QuillEngine {
         public int page_count ();
         public int page_size (int page, out float w, out float h);
         public Image? render_page (int page, float scale);
+        [CCode (cname = "qe_session_render_tile")]
+        public Image? render_tile (int page, float scale, int x, int y, int w, int h);
         public int run (string command, string? params_json);
         public unowned string? result ();
         [CCode (cname = "qe_session_state")]

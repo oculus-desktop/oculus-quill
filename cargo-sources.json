@@ -8,8 +8,8 @@
     {
         "type": "git",
         "url": "https://github.com/oculus-desktop/oculus-craft",
-        "commit": "d52c0e00141cfa7178b5fff5a848e08c1fb71c0c",
-        "dest": "flatpak-cargo/git/oculus-craft-d52c0e0"
+        "commit": "19c37186595fcac113729b8454c077d552e12054",
+        "dest": "flatpak-cargo/git/oculus-craft-19c3718"
     },
     {
         "type": "git",
@@ -2786,7 +2786,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/oculus-craft-d52c0e0/rust\" \"cargo/vendor/oculus-craft-ffi\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/oculus-craft-19c3718/rust\" \"cargo/vendor/oculus-craft-ffi\""
         ]
     },
     {
@@ -5076,7 +5076,7 @@
     },
     {
         "type": "inline",
-        "contents": "[source.vendored-sources]\ndirectory = \"cargo/vendor\"\n\n[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.\"https://github.com/storytold/craft-libs\"]\ngit = \"https://github.com/storytold/craft-libs\"\nreplace-with = \"vendored-sources\"\nrev = \"21804e1e7e523b7d17d6ad6b80d401eee3e14320\"\n\n[source.\"https://github.com/oculus-desktop/oculus-craft\"]\ngit = \"https://github.com/oculus-desktop/oculus-craft\"\nreplace-with = \"vendored-sources\"\nrev = \"d52c0e00141cfa7178b5fff5a848e08c1fb71c0c\"\n\n[source.\"https://github.com/storytold/wordcraft\"]\ngit = \"https://github.com/storytold/wordcraft\"\nreplace-with = \"vendored-sources\"\nrev = \"261c6192c03d90fe6de6ca2ccd4beae37f865159\"\n",
+        "contents": "[source.vendored-sources]\ndirectory = \"cargo/vendor\"\n\n[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.\"https://github.com/storytold/craft-libs\"]\ngit = \"https://github.com/storytold/craft-libs\"\nreplace-with = \"vendored-sources\"\nrev = \"21804e1e7e523b7d17d6ad6b80d401eee3e14320\"\n\n[source.\"https://github.com/oculus-desktop/oculus-craft\"]\ngit = \"https://github.com/oculus-desktop/oculus-craft\"\nreplace-with = \"vendored-sources\"\nrev = \"19c37186595fcac113729b8454c077d552e12054\"\n\n[source.\"https://github.com/storytold/wordcraft\"]\ngit = \"https://github.com/storytold/wordcraft\"\nreplace-with = \"vendored-sources\"\nrev = \"261c6192c03d90fe6de6ca2ccd4beae37f865159\"\n",
         "dest": "cargo",
         "dest-filename": "config"
     }

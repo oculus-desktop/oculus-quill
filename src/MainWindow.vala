@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-public class Quill.MainWindow : OculusCraft.AppWindow {
+public class Quill.MainWindow : OculusCraft.DocumentWindow {
     private Engine.Session session;
     public DocumentView document_view { get; private set; }
     private NavigationPane navigation_pane;
@@ -25,6 +25,7 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
 
     private bool reading = false;
     private bool focused = false;
+    private Adw.Toast? focus_hint = null;
 
     // The formatting bar has no place in focus mode or when only reading.
     internal void show_comments_tab () {
@@ -38,10 +39,7 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
     }
     private Gtk.HeaderBar header;
     private Gtk.Stack stack;
-    private Adw.ToastOverlay toast_overlay;
     private Gtk.Label title_label;
-    private bool opening = false;
-    private string document_name = "";
     private Gtk.Button undo_button;
     private Gtk.Button redo_button;
     private Gtk.Button save_button;
@@ -52,14 +50,7 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
     private SimpleAction save_action;
     private SimpleAction save_as_action;
     private SimpleAction export_action;
-    private bool close_confirmed = false;
-    private string recovery_id = Application.recovery.new_id ();
-    private uint autosave_source = 0;
-    private uint64 autosaved_revision = 0;
     private OculusCraft.Recovery.Entry? pending_recovery = null;
-    private string? recovered_name = null;
-    private string? lossy_confirmed_path = null;
-    private bool busy_saving = false;
 
     /** Extensions the engine can write. Anything else (a legacy .doc, say) is saved under a new name. */
     private const string[] OPENABLE = { "docx", "docm", "dotx", "dotm", "doc", "odt", "ott", "rtf", "md", "markdown", "txt", "html", "htm" };
@@ -68,17 +59,13 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
     private const string[] WRITABLE = { "docx", "docm", "dotx", "dotm", "odt", "ott", "rtf", "md", "markdown", "txt", "html", "htm" };
 
     public MainWindow (Gtk.Application app) {
-        Object (application: app, title: _("Quill"));
+        Object (application: app, title: _("Quill"), recovery: Application.recovery);
     }
 
     construct {
         session = new Engine.Session ();
         document_view = new DocumentView (session);
         document_view.run.begin ("quill.setUserDictionary", user_dictionary_params (), false);
-        autosave_source = Timeout.add_seconds (30, () => {
-            autosave.begin ();
-            return Source.CONTINUE;
-        });
 
         default_width = Application.settings.get_int ("window-width");
         default_height = Application.settings.get_int ("window-height");
@@ -87,6 +74,11 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
         }
 
         add_zoom_actions ();
+
+        // Escape leaves Focus Mode. After the document and the find bar have had their turn at it.
+        var escape = new Gtk.EventControllerKey ();
+        escape.key_pressed.connect ((keyval) => keyval == Gdk.Key.Escape && leave_focus_mode ());
+        ((Gtk.Widget) this).add_controller (escape);
 
         var new_button = toolbar_button ("document-new", "win.new", _("New Document"));
         var open_button = toolbar_button ("document-open", "win.open", _("Open…"));
@@ -120,7 +112,6 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
         header = new Gtk.HeaderBar () {
             title_widget = title_label
         };
-        header.add_css_class (Granite.STYLE_CLASS_FLAT);
         header.pack_start (new_button);
         header.pack_start (open_button);
         header.pack_start (save_button);
@@ -202,32 +193,24 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
             max_sidebar_width = 360
         };
         split_view.notify["show-sidebar"].connect (() => {
+            // Comments and Mail Merge open the pane too; the menu's check mark follows.
+            var navigation = (SimpleAction) lookup_action ("navigation");
+            navigation.set_state (new Variant.boolean (split_view.show_sidebar));
             if (split_view.show_sidebar) {
                 navigation_pane.refresh_now ();
             }
         });
-        toast_overlay = new Adw.ToastOverlay () {
-            child = split_view
-        };
+        toast_overlay.child = split_view;
         child = toast_overlay;
+    }
 
-        close_request.connect (() => {
-            if (!close_confirmed && has_unsaved_changes ()) {
-                confirm_close.begin ();
-                return true;
-            }
-            if (autosave_source != 0) {
-                Source.remove (autosave_source);
-                autosave_source = 0;
-            }
-            Application.recovery.discard (recovery_id);
-            Application.settings.set_boolean ("window-maximized", maximized);
-            if (!maximized) {
-                Application.settings.set_int ("window-width", default_width);
-                Application.settings.set_int ("window-height", default_height);
-            }
+    /** Leaves Focus Mode if it is on; false if it was not. */
+    public bool leave_focus_mode () {
+        if (!focused) {
             return false;
-        });
+        }
+        lookup_action ("focus-mode").change_state (new Variant.boolean (false));
+        return true;
     }
 
     private void add_zoom_actions () {
@@ -433,7 +416,21 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
             focused = value.get_boolean ();
             update_format_bar ();
             fullscreened = value.get_boolean ();
+            if (focused) {
+                document_view.grab_focus_canvas ();
+                focus_hint = new Adw.Toast (_("Press Escape to leave Focus Mode"));
+                toast_overlay.add_toast (focus_hint);
+            } else if (focus_hint != null) {
+                focus_hint.dismiss ();
+                focus_hint = null;
+            }
         });
+        var next_object = new SimpleAction ("select-next-object", null);
+        next_object.activate.connect (() => document_view.select_next_object.begin (false));
+        add_action (next_object);
+        var previous_object = new SimpleAction ("select-previous-object", null);
+        previous_object.activate.connect (() => document_view.select_next_object.begin (true));
+        add_action (previous_object);
         add_action (focus_mode);
         var full_screen = new SimpleAction ("full-screen", null);
         full_screen.activate.connect (() => { fullscreened = !fullscreened; });
@@ -622,9 +619,10 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
     }
 
     private void show_new_comment () {
-        var text = new Gtk.Entry () { placeholder_text = _("Comment"), activates_default = true };
-        text.update_property (Gtk.AccessibleProperty.LABEL, _("Comment"), -1);
-        var dialog = new OculusCraft.AlertDialog (_("New Comment"), null) { extra_child = text, icon_name = "internet-chat" };
+        var text = new Gtk.Entry () { activates_default = true };
+        var dialog = new OculusCraft.AlertDialog (_("New Comment"), null) {
+            extra_child = InsertDialogs.labelled (_("Comment"), text), icon_name = "internet-chat"
+        };
         dialog.add_response ("cancel", _("Cancel"));
         dialog.add_response ("add", _("Add"));
         dialog.set_response_appearance ("add", OculusCraft.Appearance.SUGGESTED);
@@ -690,69 +688,94 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
         var read_item = new MenuItem (_("Read Mode"), null);
         read_item.set_action_and_target_value ("win.view-mode", new Variant.string ("read"));
         modes.append_item (read_item);
-        var modes_section = new Menu ();
-        modes_section.append_submenu (_("View"), modes);
-        modes_section.append (_("Focus Mode"), "win.focus-mode");
-        modes_section.append (_("Full Screen"), "win.full-screen");
-        menu.append_section (null, modes_section);
+        var view = new Menu ();
+        view.append_section (null, modes);
+        var screen = new Menu ();
+        screen.append (_("Focus Mode"), "win.focus-mode");
+        screen.append (_("Full Screen"), "win.full-screen");
+        view.append_section (null, screen);
+        var panes = new Menu ();
+        panes.append (_("Navigation Pane"), "win.navigation");
+        panes.append (_("Split"), "win.split");
+        panes.append (_("View Side by Side"), "win.side-by-side");
+        panes.append (_("Synchronous Scrolling"), "win.sync-scroll");
+        panes.append (_("New Window"), "win.new-window");
+        view.append_section (null, panes);
+        var guides = new Menu ();
+        guides.append (_("Show Ruler"), "win.ruler");
+        guides.append (_("Show Paragraph Marks"), "win.paragraph-marks");
+        view.append_section (null, guides);
+
+        var format = new Menu ();
+        format.append (_("Page Setup…"), "win.page-setup");
+        format.append (_("Design…"), "win.design");
+        format.append (_("Manage Styles…"), "win.manage-styles");
+        format.append (_("Format Object…"), "win.format-object");
+        var objects = new Menu ();
+        objects.append (_("Select Next Object"), "win.select-next-object");
+        objects.append (_("Select Previous Object"), "win.select-previous-object");
+        format.append_section (null, objects);
 
         var view_section = new Menu ();
-        view_section.append (_("Navigation Pane"), "win.navigation");
-        view_section.append (_("Split"), "win.split");
-        view_section.append (_("View Side by Side"), "win.side-by-side");
-        view_section.append (_("Synchronous Scrolling"), "win.sync-scroll");
-        view_section.append (_("New Window"), "win.new-window");
-        view_section.append (_("Show Ruler"), "win.ruler");
-        view_section.append (_("Show Paragraph Marks"), "win.paragraph-marks");
-        view_section.append (_("Page Setup…"), "win.page-setup");
-        view_section.append (_("Design…"), "win.design");
-        view_section.append (_("Manage Styles…"), "win.manage-styles");
-        view_section.append (_("Format Object…"), "win.format-object");
-        view_section.append (_("Mail Merge"), "win.mail-merge");
-        view_section.append (_("Word Count"), "win.word-count");
+        view_section.append_submenu (_("View"), view);
+        view_section.append_submenu (_("Format"), format);
         menu.append_section (null, view_section);
-
-        var references_section = new Menu ();
         var references = new Menu ();
-        references.append (_("Insert Footnote…"), "win.insert-footnote");
-        references.append (_("Insert Endnote…"), "win.insert-endnote");
-        references.append (_("Next Footnote"), "win.next-footnote");
-        references.append (_("Insert Table of Contents…"), "win.insert-toc");
-        references.append (_("Update Table of Contents"), "win.update-toc");
-        references.append (_("Remove Table of Contents"), "win.remove-toc");
-        references.append (_("Insert Caption…"), "win.insert-caption");
-        references.append (_("Update Fields"), "win.update-fields");
-        references.append (_("Insert Citation…"), "win.insert-citation");
-        references.append (_("Manage Sources…"), "win.manage-sources");
-        references.append (_("Mark Citation for Authorities…"), "win.mark-authority");
-        references.append (_("Insert Table of Authorities"), "win.insert-authorities");
-        references.append (_("Update Table of Authorities"), "win.update-authorities");
+        var notes = new Menu ();
+        notes.append (_("Insert Footnote…"), "win.insert-footnote");
+        notes.append (_("Insert Endnote…"), "win.insert-endnote");
+        notes.append (_("Next Footnote"), "win.next-footnote");
+        references.append_submenu (_("Footnotes and Endnotes"), notes);
+        var contents = new Menu ();
+        contents.append (_("Insert Table of Contents…"), "win.insert-toc");
+        contents.append (_("Update Table of Contents"), "win.update-toc");
+        contents.append (_("Remove Table of Contents"), "win.remove-toc");
+        references.append_submenu (_("Table of Contents"), contents);
+        var captions = new Menu ();
+        captions.append (_("Insert Caption…"), "win.insert-caption");
+        captions.append (_("Insert Table of Figures"), "win.table-of-figures");
+        captions.append (_("Cross-reference…"), "win.cross-reference");
+        captions.append (_("Update Fields"), "win.update-fields");
+        references.append_submenu (_("Captions and Cross-references"), captions);
+        var citations = new Menu ();
+        citations.append (_("Insert Citation…"), "win.insert-citation");
+        citations.append (_("Manage Sources…"), "win.manage-sources");
+        citations.append (_("Insert Bibliography"), "win.insert-bibliography");
+        references.append_submenu (_("Citations and Bibliography"), citations);
+        var indexes = new Menu ();
+        indexes.append (_("Mark Index Entry…"), "win.mark-entry");
+        indexes.append (_("Insert Index…"), "win.insert-index");
+        indexes.append (_("Update Index"), "win.update-index");
+        indexes.append (_("Mark Citation for Authorities…"), "win.mark-authority");
+        indexes.append (_("Insert Table of Authorities"), "win.insert-authorities");
+        indexes.append (_("Update Table of Authorities"), "win.update-authorities");
+        references.append_submenu (_("Index and Authorities"), indexes);
+        var mail = new Menu ();
+        mail.append (_("Mail Merge"), "win.mail-merge");
+        mail.append (_("Envelopes…"), "win.envelopes");
+        mail.append (_("Labels…"), "win.labels");
+        mail.append (_("Merge Rule…"), "win.merge-rule");
+        references.append_submenu (_("Mailings"), mail);
         references.append (_("Content Control…"), "win.content-control");
-        references.append (_("Envelopes…"), "win.envelopes");
-        references.append (_("Labels…"), "win.labels");
-        references.append (_("Merge Rule…"), "win.merge-rule");
-        references.append (_("Insert Bibliography"), "win.insert-bibliography");
-        references.append (_("Mark Index Entry…"), "win.mark-entry");
-        references.append (_("Insert Index…"), "win.insert-index");
-        references.append (_("Update Index"), "win.update-index");
-        references.append (_("Cross-reference…"), "win.cross-reference");
-        references.append (_("Insert Table of Figures"), "win.table-of-figures");
-        references_section.append_submenu (_("References"), references);
-        menu.append_section (null, references_section);
+        view_section.append_submenu (_("References"), references);
 
-        var review_section = new Menu ();
         var review = new Menu ();
-        review.append (_("Track Changes"), "win.track-changes");
-        review.append (_("Accept Change"), "win.accept-change");
-        review.append (_("Reject Change"), "win.reject-change");
-        review.append (_("Accept All Changes"), "win.accept-all");
-        review.append (_("Reject All Changes"), "win.reject-all");
-        review.append (_("Next Change"), "win.next-change");
-        review.append (_("Previous Change"), "win.previous-change");
-        review.append (_("New Comment…"), "win.new-comment");
-        review.append (_("Next Comment"), "win.next-comment");
-        review.append (_("Previous Comment"), "win.previous-comment");
+        var changes = new Menu ();
+        changes.append (_("Track Changes"), "win.track-changes");
+        changes.append (_("Accept Change"), "win.accept-change");
+        changes.append (_("Reject Change"), "win.reject-change");
+        changes.append (_("Accept All Changes"), "win.accept-all");
+        changes.append (_("Reject All Changes"), "win.reject-all");
+        changes.append (_("Next Change"), "win.next-change");
+        changes.append (_("Previous Change"), "win.previous-change");
+        review.append_submenu (_("Changes"), changes);
+        var comments = new Menu ();
+        comments.append (_("New Comment…"), "win.new-comment");
+        comments.append (_("Next Comment"), "win.next-comment");
+        comments.append (_("Previous Comment"), "win.previous-comment");
+        review.append_submenu (_("Comments"), comments);
         review.append (_("Check Spelling as You Type"), "win.check-spelling");
+        review.append (_("Word Count"), "win.word-count");
         var speech_menu = new Menu ();
         speech_menu.append (_("Read Aloud / Pause"), "win.read-aloud");
         speech_menu.append (_("Stop Reading"), "win.read-aloud-stop");
@@ -773,8 +796,7 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
         review.append (_("Restrict Editing…"), "win.restrict-editing");
         review.append (_("Check Accessibility…"), "win.check-accessibility");
         review.append (_("Inspect Document…"), "win.inspect-document");
-        review_section.append_submenu (_("Review"), review);
-        menu.append_section (null, review_section);
+        view_section.append_submenu (_("Review"), review);
 
         var file_section = new Menu ();
         file_section.append (_("New from Template…"), "win.new-from-template");
@@ -832,41 +854,13 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
         popover.add_child (zoom_box, "zoom");
         popover.notify["visible"].connect (() => {
             if (popover.visible) {
-                refresh_recent ();
+                refresh_recent (recent_section, _("No Recent Documents"));
             }
         });
         document_view.state_changed.connect (() => {
             zoom_percent.label = "%d%%".printf ((int) Math.round (document_view.zoom * 100));
         });
         return popover;
-    }
-
-    /** The newest few documents Quill opened or saved, from the desktop's recent files. */
-    private void refresh_recent () {
-        recent_section.remove_all ();
-        var manager = Gtk.RecentManager.get_default ();
-        var items = manager.get_items ();
-        items.sort ((a, b) => b.get_modified ().compare (a.get_modified ()));
-        var shown = 0;
-        foreach (var item in items) {
-            if (!item.has_application (Environment.get_application_name () ?? "Quill") || !item.exists ()) {
-                continue;
-            }
-            var menu_item = new MenuItem (item.get_display_name (), null);
-            menu_item.set_action_and_target_value ("win.open-recent", new Variant.string (item.get_uri ()));
-            recent_section.append_item (menu_item);
-            if (++shown >= 6) {
-                break;
-            }
-        }
-        if (shown == 0) {
-            var none = new MenuItem (_("No Recent Documents"), "win.none");
-            recent_section.append_item (none);
-        }
-    }
-
-    private void remember (string path) {
-        Gtk.RecentManager.get_default ().add_item (File.new_for_path (path).get_uri ());
     }
 
     /** True while the window shows the welcome screen and nothing is loading. */
@@ -960,35 +954,15 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
                 return;
             }
             apply_open_zoom ();
-            document_name = _("Untitled Document");
-            update_title ();
+            loaded (_("Untitled Document"));
         });
     }
 
     private void on_open () {
-        var filter = new Gtk.FileFilter () { name = _("Documents") };
-        foreach (var extension in OPENABLE) {
-            filter.add_suffix (extension);
-        }
-        var all = new Gtk.FileFilter () { name = _("All Files") };
-        all.add_pattern ("*");
-
-        var filters = new ListStore (typeof (Gtk.FileFilter));
-        filters.append (filter);
-        filters.append (all);
-
-        var dialog = new Gtk.FileDialog () {
-            title = _("Open a Document"),
-            filters = filters,
-            default_filter = filter
-        };
-        dialog.open.begin (this, null, (obj, res) => {
-            try {
-                open_file (dialog.open.end (res));
-            } catch (Error e) {
-                if (!(e is Gtk.DialogError.DISMISSED)) {
-                    warning ("Open failed: %s", e.message);
-                }
+        choose_open_file.begin (_("Open a Document"), _("Documents"), OPENABLE, (obj, res) => {
+            var file = choose_open_file.end (res);
+            if (file != null) {
+                open_file (file);
             }
         });
     }
@@ -1055,26 +1029,7 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
         add_action (new_window);
     }
 
-    public override void open_file (File file) {
-        open_checked.begin (file);
-    }
-
-    /** Opens `file`, first offering to save changes to the document being replaced. */
-    private async void open_checked (File file) {
-        if (opening) {
-            return;
-        }
-        if (has_unsaved_changes ()) {
-            var choice = yield ask_unsaved (
-                _("Save changes to “%s” before opening another document?").printf (display_name ()), _("Discard"));
-            if (choice == UnsavedChoice.CANCEL || (choice == UnsavedChoice.SAVE && !(yield save ()))) {
-                return;
-            }
-        }
-        start_open (file);
-    }
-
-    private void start_open (File file) {
+    protected override async void load_document (File file) {
         var path = file.get_path ();
         var name = file.get_basename () ?? "";
         if (path == null) {
@@ -1094,30 +1049,27 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
             stack.visible_child_name = "document";
         }
 
-        document_view.open.begin (path, (obj, res) => {
-            var error = document_view.open.end (res);
-            opening = false;
+        var error = yield document_view.open (path);
+        opening = false;
 
-            if (error != null) {
-                if (document_view.page_count == 0) {
-                    stack.visible_child_name = "welcome";
-                }
-                show_open_error (name, error);
-                return;
+        if (error != null) {
+            pending_recovery = null;
+            if (document_view.page_count == 0) {
+                stack.visible_child_name = "welcome";
             }
+            show_open_error (name, error);
+            return;
+        }
 
-            apply_open_zoom ();
-            if (pending_recovery != null) {
-                document_name = pending_recovery.name;
-                recovered_name = pending_recovery.name;
-                pending_recovery = null;
-            } else {
-                document_name = name;
-                remember (path);
-            }
-            update_title ();
-            stack.visible_child_name = "document";
-        });
+        apply_open_zoom ();
+        if (pending_recovery != null) {
+            loaded (pending_recovery.name, true);
+            pending_recovery = null;
+        } else {
+            loaded (name);
+            remember (path);
+        }
+        stack.visible_child_name = "document";
     }
 
     private void on_edit_state_changed () {
@@ -1136,16 +1088,13 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
     }
 
     // A bullet before the name marks changes that are not saved; the label also says so to screen readers.
-    private void update_title () {
-        if (document_name == "") {
-            return;
+    public override bool update_title () {
+        var unsaved = base.update_title ();
+        if (document_name != "") {
+            title_label.label = window_title_text ();
+            title_label.update_property (Gtk.AccessibleProperty.DESCRIPTION, unsaved ? _("Unsaved changes") : "", -1);
         }
-        var state = document_view.edit_state;
-        var text = state != null && state.dirty ? "• " + document_name : document_name;
-        title_label.label = text;
-        title = text;
-        title_label.update_property (Gtk.AccessibleProperty.DESCRIPTION,
-            state != null && state.dirty ? _("Unsaved changes") : "", -1);
+        return unsaved;
     }
 
     private void show_goto_page () {
@@ -1237,6 +1186,7 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
             });
         });
         dialog.show_over (this);
+        form.child_focus (Gtk.DirectionType.TAB_FORWARD);
     }
 
     /** Set As Default (Paragraph): alignment and spacing for new documents. */
@@ -1272,6 +1222,7 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
             });
         });
         dialog.show_over (this);
+        form.child_focus (Gtk.DirectionType.TAB_FORWARD);
     }
 
     private void show_preferences () {
@@ -1360,17 +1311,17 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
         grid.shortcut (_("Zoom Out"), "win.zoom-out", null);
         grid.shortcut (_("Reset Zoom"), "win.zoom-reset", null);
         grid.shortcut (_("Move Focus out of the Document"), null, "<Control>Tab");
+        grid.shortcut (_("Context Menu"), null, "<Shift>F10");
+        grid.shortcut (_("Focus Mode (Escape leaves)"), "win.focus-mode", null);
+        grid.section (_("Objects"));
+        grid.shortcut (_("Select Next Object"), "win.select-next-object", null);
+        grid.shortcut (_("Select Previous Object"), "win.select-previous-object", null);
+        grid.shortcut (_("Resize Object"), null, "<Alt>Right");
+        grid.shortcut (_("Move Floating Object"), null, "Right");
         grid.section (_("General"));
         grid.shortcut (_("Preferences"), "win.preferences", null);
         grid.shortcut (_("Keyboard Shortcuts"), "win.shortcuts", null);
-        var scroll = new Gtk.ScrolledWindow () {
-            child = grid,
-            hscrollbar_policy = Gtk.PolicyType.NEVER,
-            propagate_natural_height = true,
-            max_content_height = 520,
-            min_content_width = 420
-        };
-        new OculusCraft.Panel (_("Keyboard Shortcuts"), scroll).show_over (this);
+        show_shortcuts_panel (grid);
     }
 
     private void apply_open_zoom () {
@@ -1380,234 +1331,108 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
     }
 
     private void show_about () {
-        var dialog = new Gtk.AboutDialog () {
-            transient_for = this,
-            modal = true,
-            program_name = _("Quill"),
-            logo_icon_name = "com.oculusdesktop.quill",
-            version = VERSION,
-            comments = _("Write and edit documents. Quill is not affiliated with or endorsed by Microsoft."),
-            website = "https://oculusdesktop.com/",
-            copyright = "© 2026 Oculus Desktop Project",
-            license_type = Gtk.License.GPL_3_0,
-            authors = { "Oculus Desktop Project" },
-            translator_credits = _("translator-credits")
-        };
-        dialog.add_credit_section (_("Document engine"), { "WordCraft https://github.com/storytold/wordcraft" });
-        dialog.present ();
+        show_about_dialog ("com.oculusdesktop.quill", VERSION,
+            _("Write and edit documents. Quill is not affiliated with or endorsed by Microsoft."),
+            _("Document engine"), { "WordCraft https://github.com/storytold/wordcraft" });
     }
 
-    // --- Saving ----------------------------------------------------------------------------
+    // --- DocumentWindow hooks ---------------------------------------------------------------
 
-    private enum UnsavedChoice {
-        CANCEL,
-        DISCARD,
-        SAVE
-    }
-
-    /** Closes without asking about unsaved changes (tests, and after the user chose Discard). */
-    public void force_close () {
-        close_confirmed = true;
-        close ();
-    }
-
-    public bool has_unsaved_changes () {
-        var state = document_view.edit_state;
-        return recovered_name != null || (state != null && state.dirty);
-    }
-
-    /** Keeps a recovery copy of unsaved changes, so a crash does not lose them. */
-    private async void autosave () {
-        var state = document_view.edit_state;
-        if (state == null || !state.dirty || busy_saving || opening || state.revision == autosaved_revision) {
-            return;
+    public override string app_name { get { return _("Quill"); } }
+    public override string document_noun { get { return _("document"); } }
+    public override bool has_document { get { return document_view.edit_state != null; } }
+    public override bool is_dirty { get { return document_view.edit_state != null && document_view.edit_state.dirty; } }
+    public override int64 generation { get { return document_view.edit_state != null ? (int64) document_view.edit_state.revision : 0; } }
+    public override string? document_path { get { return document_view.edit_state != null ? document_view.edit_state.path : null; } }
+    public override string[] writable_extensions { owned get { return WRITABLE; } }
+    public override string[] writable_names { owned get { return format_names; } }
+    public override string[] format_extensions { owned get { return SAVE_FORMATS; } }
+    public override string[] format_names {
+        owned get {
+            string[] names = {};
+            foreach (var name in SAVE_FORMAT_NAMES) {
+                names += _(name);
+            }
+            return names;
         }
-        var revision = state.revision;
-        var b = new Json.Builder ();
-        b.begin_object ()
-            .set_member_name ("path").add_string_value (Application.recovery.document_path (recovery_id))
-            .set_member_name ("copy").add_boolean_value (true)
-            .end_object ();
-        var result = yield document_view.run ("file.saveAs", Json.to_string (b.get_root (), false), false);
-        if (result.ok) {
-            autosaved_revision = revision;
-            Application.recovery.write_info (recovery_id, display_name ());
-        } else {
-            debug ("Autosave failed: %s", result.error ?? "unknown error");
-        }
+    }
+    public override string unsaved_reason { get { return _("There are unsaved changes in a document"); } }
+
+    protected override string preferred_extension () {
+        return default_format ();
+    }
+
+    public override bool can_take_recovery () {
+        return document_view.page_count == 0;
+    }
+
+    protected override OculusCraft.DocumentWindow new_window () {
+        return new MainWindow (application);
     }
 
     /** Opens a document left behind by a session that did not finish; Save asks where to keep it. */
-    public void recover (OculusCraft.Recovery.Entry entry) {
+    public override void recover (OculusCraft.Recovery.Entry entry) {
         pending_recovery = entry;
-        recovery_id = entry.id;
-        start_open (File.new_for_path (entry.path));
+        base.recover (entry);
     }
 
-    /** Offers back documents from a session that did not finish. */
-    public override void offer_recovery () {
-        var entries = Application.recovery.pending ();
-        if (entries.length == 0) {
-            return;
+    protected override void save_window_state () {
+        Application.settings.set_boolean ("window-maximized", maximized);
+        if (!maximized) {
+            Application.settings.set_int ("window-width", default_width);
+            Application.settings.set_int ("window-height", default_height);
         }
-        var names = new StringBuilder ();
-        foreach (var entry in entries) {
-            names.append ("• ").append (entry.name).append ("\n");
-        }
-        var dialog = new OculusCraft.AlertDialog (_("Recover Unsaved Documents?"),
-            _("Quill closed before these documents were saved:\n\n%s").printf (names.str.strip ()));
-        dialog.add_response ("discard", _("Discard"));
-        dialog.add_response ("later", _("Ask Later"));
-        dialog.add_response ("recover", _("Recover"));
-        dialog.set_response_appearance ("discard", OculusCraft.Appearance.DESTRUCTIVE);
-        dialog.set_response_appearance ("recover", OculusCraft.Appearance.SUGGESTED);
-        dialog.default_response = "recover";
-        dialog.close_response = "later";
-        dialog.response.connect ((response) => {
-            if (response == "discard") {
-                foreach (var entry in entries) {
-                    Application.recovery.discard (entry.id);
-                }
-            } else if (response == "recover") {
-                var first = true;
-                foreach (var entry in entries) {
-                    if (first && document_view.page_count == 0) {
-                        recover (entry);
-                    } else {
-                        var window = new MainWindow (application as Application);
-                        window.recover (entry);
-                        window.present ();
-                    }
-                    first = false;
-                }
-            }
-        });
-        dialog.present (this);
     }
 
     /** Saving as text, Markdown or HTML drops formatting; make sure that is what was meant. */
-    internal async bool confirm_lossy (string path) {
-        var dot = path.last_index_of_char ('.');
-        var extension = dot >= 0 ? path.substring (dot + 1).down () : "";
-        string? format = null;
-        switch (extension) {
+    protected override bool lossy_warning (string path, out string heading, out string body) {
+        string format;
+        switch (extension_of (path)) {
             case "txt": format = _("plain text"); break;
             case "md": format = "Markdown"; break;
             case "html": format = "HTML"; break;
-            default: return true;
+            default:
+                heading = "";
+                body = "";
+                return false;
         }
-        if (lossy_confirmed_path == path) {
-            return true;
-        }
-        var dialog = new OculusCraft.AlertDialog (_("Save as %s?").printf (format),
-            _("Fonts, colours, tables, pictures and page layout may be lost. Save a copy as DOCX or ODT to keep everything.")) {
-            icon_name = "dialog-warning"
-        };
-        dialog.add_response ("cancel", _("Cancel"));
-        dialog.add_response ("save", _("Save Anyway"));
-        dialog.default_response = "cancel";
-        dialog.close_response = "cancel";
-        var response = yield dialog.choose (this, null);
-        if (response != "save") {
-            return false;
-        }
-        lossy_confirmed_path = path;
+        heading = _("Save as %s?").printf (format);
+        body = _("Fonts, colours, tables, pictures and page layout may be lost. Save a copy as DOCX or ODT to keep everything.");
         return true;
     }
 
-    /** Asks what to do with unsaved changes. `discard` names the button that drops them. */
-    private async UnsavedChoice ask_unsaved (string primary, string discard) {
-        var dialog = new Granite.MessageDialog.with_image_from_icon_name (
-            primary,
-            _("If you don’t save, your changes will be permanently lost."),
-            "dialog-question",
-            Gtk.ButtonsType.NONE
-        ) {
-            transient_for = this,
-            modal = true
-        };
-        dialog.add_button (_("Cancel"), Gtk.ResponseType.CANCEL);
-        var discard_button = dialog.add_button (discard, Gtk.ResponseType.REJECT);
-        discard_button.add_css_class (Granite.CssClass.DESTRUCTIVE);
-        var save_button = dialog.add_button (_("Save"), Gtk.ResponseType.ACCEPT);
-        save_button.add_css_class (Granite.CssClass.SUGGESTED);
-        dialog.set_default_response (Gtk.ResponseType.ACCEPT);
-
-        var choice = UnsavedChoice.CANCEL;
-        var answered = false;
-        SourceFunc resume = ask_unsaved.callback;
-        dialog.response.connect ((response) => {
-            if (answered) {
-                return;
-            }
-            answered = true;
-            choice = response == Gtk.ResponseType.ACCEPT ? UnsavedChoice.SAVE
-                : response == Gtk.ResponseType.REJECT ? UnsavedChoice.DISCARD : UnsavedChoice.CANCEL;
-            Idle.add ((owned) resume);
-        });
-        dialog.present ();
-        yield;
-        dialog.destroy ();
-        return choice;
+    protected override string save_error_body (string detail) {
+        return "password" in detail.down ()
+            ? _("This format can’t keep the document’s password. Save it as a Word (.docx) or OpenDocument (.odt) file, or remove the password first. Your changes are still in the document.")
+            : base.save_error_body (detail);
     }
 
-    private async void confirm_close () {
-        var choice = yield ask_unsaved (
-            _("Save changes to “%s” before closing?").printf (display_name ()), _("Close Without Saving"));
-        if (choice == UnsavedChoice.CANCEL || (choice == UnsavedChoice.SAVE && !(yield save ()))) {
-            return;
-        }
-        close_confirmed = true;
-        close ();
+    protected override async string? engine_save (string path, bool in_place) {
+        var result = in_place ? yield document_view.save_in_place () : yield document_view.save_as (path);
+        return result.ok ? null : (result.error ?? _("Unknown error"));
     }
 
-    private static bool is_writable_path (string path) {
-        var dot = path.last_index_of_char ('.');
-        if (dot < 0) {
-            return false;
-        }
-        var extension = path.substring (dot + 1).down ();
-        foreach (var known in WRITABLE) {
-            if (known == extension) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** Saves the document. Returns true if its changes are now on disk. */
-    public async bool save () {
-        var state = document_view.edit_state;
-        if (state == null || busy_saving) {
-            return false;
-        }
-        if (recovered_name != null || state.path == null || !is_writable_path (state.path)) {
-            return yield save_as ();
-        }
-        if (!(yield confirm_lossy (state.path))) {
-            return false;
-        }
-        busy_saving = true;
-        var result = yield document_view.save_in_place ();
-        busy_saving = false;
+    /** Keeps a recovery copy of unsaved changes, so a crash does not lose them. */
+    protected override async bool engine_snapshot (string path) {
+        var b = new Json.Builder ();
+        b.begin_object ()
+            .set_member_name ("path").add_string_value (path)
+            .set_member_name ("copy").add_boolean_value (true)
+            .end_object ();
+        var result = yield document_view.run ("file.saveAs", Json.to_string (b.get_root (), false), false);
         if (!result.ok) {
-            show_save_error (document_name, result.error);
-            return false;
+            debug ("Autosave failed: %s", result.error ?? "unknown error");
         }
-        Application.recovery.discard (recovery_id);
-        return true;
+        return result.ok;
     }
 
-    /** Asks where to save, then saves there. Returns true on success. */
-    public async bool save_as () {
-        if (document_view.edit_state == null || busy_saving) {
-            return false;
-        }
-        var path = yield choose_file (_("Save As"), suggested_name (default_format ()), true);
-        if (path == null || !(yield confirm_lossy (path))) {
-            return false;
-        }
-        return yield save_as_path (path);
+    protected override async string? engine_export_pdf (string path) {
+        var result = yield document_view.export_pdf (path);
+        return result.ok ? null : (result.error ?? _("Unknown error"));
+    }
+
+    protected override async void engine_print () throws Error {
+        yield Printing.print (document_view, this, display_name ());
     }
 
     private string default_format () {
@@ -1620,154 +1445,8 @@ public class Quill.MainWindow : OculusCraft.AppWindow {
         return "docx";
     }
 
+    /** Saves under `path` (Save As, once the name is chosen). Returns true on success. */
     public async bool save_as_path (string path) {
-        busy_saving = true;
-        var result = yield document_view.save_as (path);
-        busy_saving = false;
-        if (!result.ok) {
-            show_save_error (Path.get_basename (path), result.error);
-            return false;
-        }
-        document_name = Path.get_basename (path);
-        recovered_name = null;
-        autosaved_revision = 0;
-        Application.recovery.discard (recovery_id);
-        remember (path);
-        update_title ();
-        return true;
-    }
-
-    private async void print_document () {
-        if (document_view.edit_state == null) {
-            return;
-        }
-        try {
-            yield Printing.print (document_view, this, display_name ());
-        } catch (Error e) {
-            toast_overlay.add_toast (new Adw.Toast (_("Couldn’t print “%s”").printf (display_name ())));
-            message ("Print failed: %s", e.message);
-        }
-    }
-
-    public async bool export_pdf () {
-        if (document_view.edit_state == null) {
-            return false;
-        }
-        var path = yield choose_file (_("Export as PDF"), suggested_name ("pdf"), false);
-        if (path == null) {
-            return false;
-        }
-        return yield export_pdf_to (path);
-    }
-
-    public async bool export_pdf_to (string path) {
-        var result = yield document_view.export_pdf (path);
-        if (!result.ok) {
-            toast_overlay.add_toast (new Adw.Toast (_("Couldn’t export “%s”").printf (Path.get_basename (path))));
-            message ("Export failed: %s", result.error ?? "unknown error");
-            return false;
-        }
-        var exported = new Adw.Toast (_("Exported “%s”").printf (Path.get_basename (path))) {
-            button_label = _("Show in Files")
-        };
-        exported.button_clicked.connect (() => {
-            new Gtk.FileLauncher (File.new_for_path (path)).open_containing_folder.begin (this, null);
-        });
-        toast_overlay.add_toast (exported);
-        return true;
-    }
-
-    private string suggested_name (string extension) {
-        var name = document_name != "" ? document_name : _("Untitled");
-        var dot = name.last_index_of_char ('.');
-        var stem = dot > 0 ? name.substring (0, dot) : name;
-        return "%s.%s".printf (stem, extension);
-    }
-
-    private async string? choose_file (string title, string initial_name, bool document_formats) {
-        var dialog = new Gtk.FileDialog () {
-            title = title,
-            initial_name = initial_name
-        };
-        var filters = new ListStore (typeof (Gtk.FileFilter));
-        if (document_formats) {
-            for (int i = 0; i < SAVE_FORMATS.length; i++) {
-                var filter = new Gtk.FileFilter () { name = _(SAVE_FORMAT_NAMES[i]) };
-                filter.add_suffix (SAVE_FORMATS[i]);
-                filters.append (filter);
-            }
-        } else {
-            var filter = new Gtk.FileFilter () { name = _("PDF Document (.pdf)") };
-            filter.add_suffix ("pdf");
-            filters.append (filter);
-        }
-        dialog.filters = filters;
-        var state = document_view.edit_state;
-        if (state != null && state.path != null) {
-            dialog.initial_folder = File.new_for_path (state.path).get_parent ();
-        }
-        try {
-            var file = yield dialog.save (this, null);
-            var path = file.get_path ();
-            if (path == null) {
-                return null;
-            }
-            // A name with no extension the engine understands would not say what format to write.
-            if (document_formats && !is_writable_path (path)) {
-                path += "." + default_format ();
-                toast_overlay.add_toast (new Adw.Toast (_("Saving as “%s”").printf (Path.get_basename (path))));
-            } else if (!document_formats && !path.down ().has_suffix (".pdf")) {
-                path += ".pdf";
-            }
-            return path;
-        } catch (Error e) {
-            if (!(e is Gtk.DialogError.DISMISSED)) {
-                warning ("File dialog: %s", e.message);
-            }
-            return null;
-        }
-    }
-
-    private void show_save_error (string name, string? detail) {
-        var dialog = new Granite.MessageDialog.with_image_from_icon_name (
-            _("Couldn’t save “%s”").printf (name),
-            detail != null && "password" in detail.down ()
-                ? _("This format can’t keep the document’s password. Save it as a Word (.docx) or OpenDocument (.odt) file, or remove the password first. Your changes are still in the document.")
-                : _("Your changes are still in the document. Try saving under another name or in another folder."),
-            "dialog-error",
-            Gtk.ButtonsType.NONE
-        ) {
-            transient_for = this,
-            modal = true
-        };
-        dialog.show_error_details (detail ?? _("Unknown error"));
-        dialog.add_button (_("Close"), Gtk.ResponseType.CLOSE);
-        var save_as_button = dialog.add_button (_("Save As…"), Gtk.ResponseType.ACCEPT);
-        save_as_button.add_css_class (Granite.CssClass.SUGGESTED);
-        dialog.response.connect ((response) => {
-            dialog.destroy ();
-            if (response == Gtk.ResponseType.ACCEPT) {
-                save_as.begin ();
-            }
-        });
-        dialog.present ();
-        message ("Save failed: %s", detail ?? "unknown error");
-    }
-
-    private void show_open_error (string name, string detail) {
-        var dialog = new Granite.MessageDialog.with_image_from_icon_name (
-            _("Couldn’t open “%s”").printf (name),
-            _("The file may be damaged, or in a format Quill can’t read."),
-            "dialog-error",
-            Gtk.ButtonsType.CLOSE
-        ) {
-            transient_for = this,
-            modal = true
-        };
-        dialog.show_error_details (detail);
-        dialog.response.connect (() => dialog.destroy ());
-        dialog.present ();
-        // A file that cannot be read is a user-level condition, not a program fault.
-        message ("Open failed: %s", detail);
+        return yield save_to (path);
     }
 }

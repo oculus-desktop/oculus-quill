@@ -22,6 +22,16 @@ namespace Quill.InsertDialogs {
         return dialog;
     }
 
+    /** A field with its name above it: a placeholder alone is gone as soon as something is typed. */
+    internal Gtk.Box labelled (string label, Gtk.Widget field) {
+        var name = new Gtk.Label (label) { halign = Gtk.Align.START, mnemonic_widget = field };
+        var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 3);
+        box.append (name);
+        box.append (field);
+        field.update_property (Gtk.AccessibleProperty.LABEL, label, -1);
+        return box;
+    }
+
     private string json_object (string[] keys, string?[] values) {
         var b = new Json.Builder ();
         b.begin_object ();
@@ -43,15 +53,15 @@ namespace Quill.InsertDialogs {
         };
         url.update_property (Gtk.AccessibleProperty.LABEL, _("Web Address"), -1);
         var text = new Gtk.Entry () {
-            placeholder_text = _("Text to display (optional)"),
+            placeholder_text = _("Optional"),
             activates_default = true
         };
         text.update_property (Gtk.AccessibleProperty.LABEL, _("Text to Display"), -1);
-        text.visible = !view.has_selection;
-
         var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 6);
-        box.append (url);
-        box.append (text);
+        box.append (labelled (_("Web address"), url));
+        var display = labelled (_("Text to display"), text);
+        display.visible = !view.has_selection;
+        box.append (display);
 
         var dialog = build (_("Insert Link"), null, _("Insert"), box, "insert-link");
         dialog.response.connect ((response) => {
@@ -65,9 +75,9 @@ namespace Quill.InsertDialogs {
 
     /** Insert Table: rows and columns. */
     public void table (DocumentView view, Gtk.Widget parent) {
-        var rows = new Gtk.SpinButton.with_range (1, 100, 1) { value = 3 };
+        var rows = new Gtk.SpinButton.with_range (1, 100, 1) { value = 3, activates_default = true };
         rows.update_property (Gtk.AccessibleProperty.LABEL, _("Rows"), -1);
-        var columns = new Gtk.SpinButton.with_range (1, 20, 1) { value = 3 };
+        var columns = new Gtk.SpinButton.with_range (1, 20, 1) { value = 3, activates_default = true };
         columns.update_property (Gtk.AccessibleProperty.LABEL, _("Columns"), -1);
 
         var grid = new Gtk.Grid () { row_spacing = 6, column_spacing = 12, halign = Gtk.Align.CENTER };
@@ -83,16 +93,16 @@ namespace Quill.InsertDialogs {
             }
         });
         dialog.present (parent);
+        rows.grab_focus ();
     }
 
     /** Insert Bookmark: a name. */
     public void bookmark (DocumentView view, Gtk.Widget parent) {
         var name = new Gtk.Entry () {
-            placeholder_text = _("Bookmark name"),
             activates_default = true
         };
-        name.update_property (Gtk.AccessibleProperty.LABEL, _("Bookmark Name"), -1);
-        var dialog = build (_("Insert Bookmark"), _("Link to a bookmark to jump here."), _("Insert"), name, "bookmark-new");
+        var dialog = build (_("Insert Bookmark"), _("Link to a bookmark to jump here."), _("Insert"),
+                            labelled (_("Bookmark name"), name), "bookmark-new");
         dialog.response.connect ((response) => {
             if (response == "ok" && name.text.strip () != "") {
                 view.run.begin ("insert.bookmark", json_object ({ "name" }, { name.text.strip () }));
@@ -105,13 +115,11 @@ namespace Quill.InsertDialogs {
     /** Header or footer text for the document ("insert.header" or "insert.footer"). */
     public void page_text (DocumentView view, Gtk.Widget parent, bool header) {
         var text = new Gtk.Entry () {
-            placeholder_text = header ? _("Header text") : _("Footer text"),
             activates_default = true
         };
-        text.update_property (Gtk.AccessibleProperty.LABEL, header ? _("Header Text") : _("Footer Text"), -1);
         var dialog = build (header ? _("Header") : _("Footer"),
             header ? _("Shown at the top of every page.") : _("Shown at the bottom of every page."),
-            _("Apply"), text, "document-page-setup");
+            _("Apply"), labelled (header ? _("Header text") : _("Footer text"), text), "document-page-setup");
         dialog.response.connect ((response) => {
             if (response == "ok") {
                 view.run.begin (header ? "insert.header" : "insert.footer", json_object ({ "text" }, { text.text }));
@@ -150,13 +158,16 @@ namespace Quill.InsertDialogs {
             });
             flow.append (button);
         }
+        // Never scrolled sideways: the dialog is as wide as its twelve columns need.
         var scroll = new Gtk.ScrolledWindow () {
             child = flow,
+            hscrollbar_policy = Gtk.PolicyType.NEVER,
             propagate_natural_height = true,
             max_content_height = 320
         };
         dialog = new Panel (_("Insert Symbol"), scroll, 420);
         dialog.show_over (parent);
+        flow.get_child_at_index (0).child.grab_focus ();
     }
 
     /** Insert Picture: choose an image file; its bytes go to the engine, so any location works. */
@@ -183,11 +194,10 @@ namespace Quill.InsertDialogs {
     /** Footnote or endnote: the note's text. */
     public void note (DocumentView view, Gtk.Widget parent, bool endnote) {
         var text = new Gtk.Entry () {
-            placeholder_text = endnote ? _("Endnote text") : _("Footnote text"),
             activates_default = true
         };
-        text.update_property (Gtk.AccessibleProperty.LABEL, endnote ? _("Endnote Text") : _("Footnote Text"), -1);
-        var dialog = build (endnote ? _("Insert Endnote") : _("Insert Footnote"), null, _("Insert"), text,
+        var dialog = build (endnote ? _("Insert Endnote") : _("Insert Footnote"), null, _("Insert"),
+                           labelled (endnote ? _("Endnote text") : _("Footnote text"), text),
                            "quill-insert-footnote");
         dialog.response.connect ((response) => {
             if (response == "ok") {
@@ -227,18 +237,17 @@ namespace Quill.InsertDialogs {
             }
         });
         dialog.present (parent);
+        title.grab_focus ();
     }
 
     /** Insert Caption: a label (Figure, Table, Equation) and its text. */
     public void caption (DocumentView view, Gtk.Widget parent) {
         string[] labels = { "Figure", "Table", "Equation" };
         var label = new Gtk.DropDown.from_strings ({ _("Figure"), _("Table"), _("Equation") });
-        label.update_property (Gtk.AccessibleProperty.LABEL, _("Label"), -1);
-        var text = new Gtk.Entry () { placeholder_text = _("Caption text"), activates_default = true };
-        text.update_property (Gtk.AccessibleProperty.LABEL, _("Caption Text"), -1);
+        var text = new Gtk.Entry () { activates_default = true };
         var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 6);
-        box.append (label);
-        box.append (text);
+        box.append (labelled (_("Label"), label));
+        box.append (labelled (_("Caption text"), text));
         var dialog = build (_("Insert Caption"), null, _("Insert"), box, "image-x-generic");
         dialog.response.connect ((response) => {
             if (response == "ok") {
@@ -256,17 +265,14 @@ namespace Quill.InsertDialogs {
         var example = new Gtk.DropDown.from_strings ({ _("Type below"), _("Pythagorean theorem"), _("Quadratic formula"),
             _("Binomial theorem"), _("Euler’s identity"), _("Derivative"), _("Gaussian integral"),
             _("Fourier series"), _("Bayes’ theorem") });
-        example.update_property (Gtk.AccessibleProperty.LABEL, _("Example"), -1);
         var format = new Gtk.DropDown.from_strings ({ "LaTeX", _("Linear") });
-        format.update_property (Gtk.AccessibleProperty.LABEL, _("Input Format"), -1);
         var text = new Gtk.Entry () { placeholder_text = "\\frac{a}{b} + x^2", activates_default = true };
-        text.update_property (Gtk.AccessibleProperty.LABEL, _("Equation"), -1);
         var display = new Gtk.CheckButton.with_label (_("On its own line"));
 
         var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 6);
-        box.append (example);
-        box.append (format);
-        box.append (text);
+        box.append (labelled (_("Example"), example));
+        box.append (labelled (_("Input format"), format));
+        box.append (labelled (_("Equation"), text));
         box.append (display);
         var dialog = build (_("Insert Equation"), null, _("Insert"), box, "accessories-calculator");
         dialog.response.connect ((response) => {
@@ -293,14 +299,13 @@ namespace Quill.InsertDialogs {
 
     /** Text Box: its text and size. */
     public void text_box (DocumentView view, Gtk.Widget parent) {
-        var text = new Gtk.Entry () { placeholder_text = _("Text"), activates_default = true };
-        text.update_property (Gtk.AccessibleProperty.LABEL, _("Text Box Text"), -1);
-        var width = new Gtk.SpinButton.with_range (40, 600, 10) { value = 180 };
+        var text = new Gtk.Entry () { activates_default = true };
+        var width = new Gtk.SpinButton.with_range (40, 600, 10) { value = 180, activates_default = true };
         width.update_property (Gtk.AccessibleProperty.LABEL, _("Width (points)"), -1);
-        var height = new Gtk.SpinButton.with_range (20, 800, 10) { value = 80 };
+        var height = new Gtk.SpinButton.with_range (20, 800, 10) { value = 80, activates_default = true };
         height.update_property (Gtk.AccessibleProperty.LABEL, _("Height (points)"), -1);
         var grid = new Gtk.Grid () { row_spacing = 6, column_spacing = 12, halign = Gtk.Align.CENTER };
-        grid.attach (text, 0, 0, 2);
+        grid.attach (labelled (_("Text"), text), 0, 0, 2);
         grid.attach (new Gtk.Label (_("Width")) { halign = Gtk.Align.START }, 0, 1);
         grid.attach (width, 1, 1);
         grid.attach (new Gtk.Label (_("Height")) { halign = Gtk.Align.START }, 0, 2);
@@ -332,9 +337,9 @@ namespace Quill.InsertDialogs {
         var kind = new Gtk.DropDown.from_strings ({ _("Rectangle"), _("Rounded Rectangle"), _("Ellipse"), _("Triangle"),
             _("Diamond"), _("Line"), _("Arrow"), _("Star"), _("Heart") });
         kind.update_property (Gtk.AccessibleProperty.LABEL, _("Shape"), -1);
-        var width = new Gtk.SpinButton.with_range (10, 600, 10) { value = 120 };
+        var width = new Gtk.SpinButton.with_range (10, 600, 10) { value = 120, activates_default = true };
         width.update_property (Gtk.AccessibleProperty.LABEL, _("Width (points)"), -1);
-        var height = new Gtk.SpinButton.with_range (10, 800, 10) { value = 80 };
+        var height = new Gtk.SpinButton.with_range (10, 800, 10) { value = 80, activates_default = true };
         height.update_property (Gtk.AccessibleProperty.LABEL, _("Height (points)"), -1);
         var fill = new Gtk.ColorDialogButton (new Gtk.ColorDialog ()) { rgba = { 0.21f, 0.52f, 0.89f, 1 } };
         fill.update_property (Gtk.AccessibleProperty.LABEL, _("Fill Colour"), -1);
@@ -366,6 +371,7 @@ namespace Quill.InsertDialogs {
             }
         });
         dialog.present (parent);
+        kind.grab_focus ();
     }
 
     /** Chart: a type, a title and the data as comma-separated rows (a header row names the series). */
@@ -373,9 +379,7 @@ namespace Quill.InsertDialogs {
         string[] types = { "column", "columnStacked", "bar", "barStacked", "line", "area", "pie", "doughnut", "scatter" };
         var type = new Gtk.DropDown.from_strings ({ _("Column"), _("Stacked Column"), _("Bar"), _("Stacked Bar"),
             _("Line"), _("Area"), _("Pie"), _("Doughnut"), _("Scatter") });
-        type.update_property (Gtk.AccessibleProperty.LABEL, _("Chart Type"), -1);
-        var title = new Gtk.Entry () { placeholder_text = _("Chart title"), activates_default = true };
-        title.update_property (Gtk.AccessibleProperty.LABEL, _("Chart Title"), -1);
+        var title = new Gtk.Entry () { activates_default = true };
         var data = new Gtk.TextView () { monospace = true, top_margin = 6, bottom_margin = 6, left_margin = 6, right_margin = 6 };
         data.update_property (Gtk.AccessibleProperty.LABEL, _("Chart Data"), -1);
         data.buffer.text = ",Series 1,Series 2\nQ1,4,2\nQ2,6,3\nQ3,5,5\nQ4,8,4";
@@ -384,9 +388,9 @@ namespace Quill.InsertDialogs {
         var hint = new Gtk.Label (_("One row per category. The first row names the series.")) { halign = Gtk.Align.START };
         hint.add_css_class ("dim-label");
         var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 6);
-        box.append (type);
-        box.append (title);
-        box.append (scroll);
+        box.append (labelled (_("Chart type"), type));
+        box.append (labelled (_("Title"), title));
+        box.append (labelled (_("Data"), scroll));
         box.append (hint);
         var dialog = build (_("Insert Chart"), null, _("Insert"), box, "application-vnd.oasis.opendocument.chart");
         dialog.response.connect ((response) => {
@@ -430,6 +434,7 @@ namespace Quill.InsertDialogs {
             view.run.begin ("insert.chart", Json.to_string (b.get_root (), false));
         });
         dialog.present (parent);
+        type.grab_focus ();
     }
 
     private Gtk.Entry labelled_entry (Gtk.Grid grid, int row, string label, string placeholder = "") {
@@ -499,6 +504,7 @@ namespace Quill.InsertDialogs {
                 publisher.text.strip (), url.text.strip (), pages.text.strip ());
         });
         dialog.present (parent);
+        which.grab_focus ();
     }
 
     private async void send_citation (DocumentView view, string style, string? tag, string kind, string author,
@@ -556,7 +562,7 @@ namespace Quill.InsertDialogs {
     }
 
     public void index (DocumentView view, Gtk.Widget parent) {
-        var columns = new Gtk.SpinButton.with_range (1, 4, 1) { value = 2 };
+        var columns = new Gtk.SpinButton.with_range (1, 4, 1) { value = 2, activates_default = true };
         columns.update_property (Gtk.AccessibleProperty.LABEL, _("Columns"), -1);
         var kind = new Gtk.DropDown.from_strings ({ _("Indented"), _("Run-in") });
         kind.update_property (Gtk.AccessibleProperty.LABEL, _("Layout"), -1);
@@ -573,22 +579,20 @@ namespace Quill.InsertDialogs {
             }
         });
         dialog.present (parent);
+        kind.grab_focus ();
     }
 
     /** Cross-reference to a heading, bookmark, figure, table or equation. */
     public void cross_reference (DocumentView view, Gtk.Widget parent) {
         string[] types = { "heading", "bookmark", "figure", "table", "equation" };
         var to = new Gtk.DropDown.from_strings ({ _("Heading"), _("Bookmark"), _("Figure"), _("Table"), _("Equation") });
-        to.update_property (Gtk.AccessibleProperty.LABEL, _("Reference Type"), -1);
         var target = new Gtk.Entry () { placeholder_text = _("Heading text, name or number"), activates_default = true };
-        target.update_property (Gtk.AccessibleProperty.LABEL, _("Target"), -1);
         string[] shows = { "text", "page", "number", "aboveBelow" };
         var show = new Gtk.DropDown.from_strings ({ _("Text"), _("Page Number"), _("Number"), _("Above/Below") });
-        show.update_property (Gtk.AccessibleProperty.LABEL, _("Insert Reference To"), -1);
         var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 6);
-        box.append (to);
-        box.append (target);
-        box.append (show);
+        box.append (labelled (_("Reference type"), to));
+        box.append (labelled (_("Target"), target));
+        box.append (labelled (_("Insert reference to"), show));
         var dialog = build (_("Cross-reference"), null, _("Insert"), box, "go-jump");
         dialog.response.connect ((response) => {
             if (response == "ok" && target.text.strip () != "") {

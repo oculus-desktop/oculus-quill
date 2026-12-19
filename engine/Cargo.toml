@@ -13,9 +13,11 @@ crate-type = ["cdylib", "rlib"]
 # WordCraft (storytold/wordcraft) is MIT OR Apache-2.0. Pinned to an exact commit: it moves fast.
 # Bump deliberately, rebuild, and re-run `cargo test`. Notices live in THIRD-PARTY.md.
 [dependencies]
-oculus-craft-ffi = { git = "https://github.com/oculus-desktop/oculus-craft", rev = "d52c0e00141cfa7178b5fff5a848e08c1fb71c0c" }
+oculus-craft-ffi = { git = "https://github.com/oculus-desktop/oculus-craft", rev = "19c37186595fcac113729b8454c077d552e12054" }
 wordcraft-engine = { git = "https://github.com/storytold/wordcraft", rev = "261c6192c03d90fe6de6ca2ccd4beae37f865159" }
 serde_json = "1"
+# The same kurbo vello_cpu (WordCraft's rasteriser) uses: `render_region` takes its `Affine`.
+kurbo = "0.13"
 
 [profile.release]
 lto = "thin"

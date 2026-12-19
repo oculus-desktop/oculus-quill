@@ -14,7 +14,11 @@ use std::path::Path;
 
 use oculus_craft_ffi::ffi::{panic_message, Slot};
 use serde_json::{json, Value};
-use wordcraft_engine::render::{render_page, RenderOptions};
+use kurbo::Affine;
+use wordcraft_engine::render::{render_page, render_region, RenderOptions};
+
+/// The longest side of a tile the engine will draw in one call.
+const MAX_TILE_SIDE: i32 = 2048;
 use wordcraft_engine::{io, Region, Session};
 
 pub const QE_OK: i32 = 0;
@@ -34,14 +38,11 @@ pub struct QeSession {
 
 oculus_craft_ffi::handle_exports!(QeSession, free: qe_session_free, error: qe_session_error, result: qe_session_result, string_free: qe_string_free);
 
-/// A rendered page: premultiplied RGBA8, row-major, `width * 4` bytes per row.
-pub struct QeImage {
-    width: u32,
-    height: u32,
-    pixels: Vec<u8>,
-    /// Document revision the page was rendered at (`Session::rev`).
-    revision: u64,
-}
+/// A rendered page: premultiplied RGBA8, see `oculus_craft_ffi::image`.
+pub type QeImage = oculus_craft_ffi::image::Image;
+
+oculus_craft_ffi::image_exports!(QeImage, width: qe_image_width, height: qe_image_height, stride: qe_image_stride,
+    pixels: qe_image_pixels, len: qe_image_len, revision: qe_image_revision, free: qe_image_free);
 
 fn system_region() -> Region {
     Region::from_locale_vars(|name| std::env::var(name).ok(), || None)
@@ -261,6 +262,55 @@ pub unsafe extern "C" fn qe_session_render_page(session: *mut QeSession, page: i
     }
 }
 
+/// Render a `w` x `h` pixel tile of page `page` whose top-left corner is pixel (`x`, `y`) of the page
+/// rendered at `scale` device pixels per point, so a zoomed-in page is drawn only where it is seen.
+/// The tile is clamped to 2048 pixels a side. NULL on error. Free with `qe_image_free`.
+///
+/// # Safety
+/// `session` must be valid.
+#[no_mangle]
+pub unsafe extern "C" fn qe_session_render_tile(
+    session: *mut QeSession,
+    page: i32,
+    scale: f32,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+) -> *mut QeImage {
+    let (Some(q), Ok(idx)) = (session.as_mut(), usize::try_from(page)) else { return std::ptr::null_mut() };
+    if w <= 0 || h <= 0 {
+        q.set_error("empty tile");
+        return std::ptr::null_mut();
+    }
+    let r = catch_unwind(AssertUnwindSafe(|| {
+        let layout = q.session.layout();
+        let pg = layout.pages.get(idx)?;
+        let scale = scale.clamp(0.1, 16.0) as f64;
+        let view = Affine::translate((-(x as f64), -(y as f64))) * Affine::scale(scale);
+        let img = render_region(
+            &q.session.doc,
+            pg,
+            w.clamp(1, MAX_TILE_SIDE) as u32,
+            h.clamp(1, MAX_TILE_SIDE) as u32,
+            view,
+            &RenderOptions::default(),
+        );
+        Some(QeImage { width: img.width, height: img.height, pixels: img.pixels, revision: q.session.rev() })
+    }));
+    match r {
+        Ok(Some(img)) => Box::into_raw(Box::new(img)),
+        Ok(None) => {
+            q.set_error("no such page");
+            std::ptr::null_mut()
+        }
+        Err(p) => {
+            q.set_error(panic_message(&p));
+            std::ptr::null_mut()
+        }
+    }
+}
+
 /// Run an engine command (`text.insert`, `caret.set`, `format.bold`, `edit.undo`, ...) with JSON
 /// parameters (NULL means `{}`). Returns a `QE_*` code. On success the command's JSON result is
 /// available from `qe_session_result`; on failure the message is in `qe_session_error`.
@@ -317,6 +367,21 @@ pub unsafe extern "C" fn qe_session_run(session: *mut QeSession, command: *const
         let x = params.get("x").and_then(Value::as_f64).unwrap_or(0.0);
         let y = params.get("y").and_then(Value::as_f64).unwrap_or(0.0);
         let result = catch_unwind(AssertUnwindSafe(|| select_object_at(&mut q.session, page, x, y)));
+        return match result {
+            Ok(hit) => {
+                q.slot.succeed(&json!({ "object": hit }));
+                QE_OK
+            }
+            Err(p) => {
+                q.set_error(panic_message(&p));
+                QE_EPANIC
+            }
+        };
+    }
+    // Quill's own command: the keyboard's way to select an object, there being no pointer to press on it.
+    if command == "quill.selectNextObject" {
+        let backward = params.get("backward").and_then(Value::as_bool).unwrap_or(false);
+        let result = catch_unwind(AssertUnwindSafe(|| select_next_object(&mut q.session, backward)));
         return match result {
             Ok(hit) => {
                 q.slot.succeed(&json!({ "object": hit }));
@@ -385,6 +450,40 @@ fn select_object_at(s: &mut Session, page: usize, x: f64, y: f64) -> bool {
     let end = wordcraft_engine::doc::Pos { off: pos.off + wordcraft_engine::doc::para::OBJ.len_utf8(), ..pos.clone() };
     s.page_hint = hit.page;
     s.sel = wordcraft_engine::Selection { anchor: pos, focus: end };
+    true
+}
+
+/// Selects the object after (or before) the selection, in document order, wrapping at the ends.
+/// Returns false when the body has none.
+fn select_next_object(s: &mut Session, backward: bool) -> bool {
+    use wordcraft_engine::doc::para::OBJ;
+    use wordcraft_engine::doc::{Pos, StoryRef};
+    let layout = s.layout();
+    let mut found = Vec::new();
+    for path in s.doc.para_paths(StoryRef::Body) {
+        let pos = Pos::new(StoryRef::Body, path, 0);
+        let Some(para) = s.doc.para_at(&pos) else { continue };
+        for (off, _) in para.text.match_indices(OBJ) {
+            let at = Pos { off, ..pos.clone() };
+            // Only what is drawn: bookmarks, comment marks and fields are not objects to select.
+            if let Some(hit) = layout.object(&at, s.page_hint) {
+                found.push((at, hit.page));
+            }
+        }
+    }
+    let selected = !s.sel.is_collapsed();
+    let (start, _) = s.sel.ordered();
+    let key = |p: &Pos| (p.path.clone(), p.off);
+    let here = key(&start);
+    let next = if backward {
+        found.iter().rev().find(|(p, _)| key(p) < here).or_else(|| found.last())
+    } else {
+        found.iter().find(|(p, _)| key(p) > here || (!selected && key(p) == here)).or_else(|| found.first())
+    };
+    let Some((pos, page)) = next else { return false };
+    let end = Pos { off: pos.off + OBJ.len_utf8(), ..pos.clone() };
+    s.page_hint = *page;
+    s.sel = wordcraft_engine::Selection { anchor: pos.clone(), focus: end };
     true
 }
 
@@ -529,65 +628,6 @@ pub unsafe extern "C" fn qe_session_take_requests(session: *mut QeSession) -> *m
     }
 }
 
-/// Document revision the image was rendered at.
-///
-/// # Safety
-/// `image` must be valid or NULL.
-#[no_mangle]
-pub unsafe extern "C" fn qe_image_revision(image: *const QeImage) -> u64 {
-    image.as_ref().map_or(0, |i| i.revision)
-}
-
-/// # Safety
-/// `image` must be valid or NULL.
-#[no_mangle]
-pub unsafe extern "C" fn qe_image_width(image: *const QeImage) -> u32 {
-    image.as_ref().map_or(0, |i| i.width)
-}
-
-/// # Safety
-/// `image` must be valid or NULL.
-#[no_mangle]
-pub unsafe extern "C" fn qe_image_height(image: *const QeImage) -> u32 {
-    image.as_ref().map_or(0, |i| i.height)
-}
-
-/// Bytes per row.
-///
-/// # Safety
-/// `image` must be valid or NULL.
-#[no_mangle]
-pub unsafe extern "C" fn qe_image_stride(image: *const QeImage) -> usize {
-    image.as_ref().map_or(0, |i| i.width as usize * 4)
-}
-
-/// Premultiplied RGBA8 pixels, `stride * height` bytes, valid until `qe_image_free`.
-///
-/// # Safety
-/// `image` must be valid or NULL.
-#[no_mangle]
-pub unsafe extern "C" fn qe_image_pixels(image: *const QeImage) -> *const u8 {
-    image.as_ref().map_or(std::ptr::null(), |i| i.pixels.as_ptr())
-}
-
-/// Total byte length of `qe_image_pixels`.
-///
-/// # Safety
-/// `image` must be valid or NULL.
-#[no_mangle]
-pub unsafe extern "C" fn qe_image_len(image: *const QeImage) -> usize {
-    image.as_ref().map_or(0, |i| i.pixels.len())
-}
-
-/// # Safety
-/// `image` must come from `qe_session_render_page` and not be used afterwards.
-#[no_mangle]
-pub unsafe extern "C" fn qe_image_free(image: *mut QeImage) {
-    if !image.is_null() {
-        drop(Box::from_raw(image));
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -605,6 +645,44 @@ mod tests {
             assert!(!img.is_null());
             assert_eq!(qe_image_len(img), qe_image_stride(img) * qe_image_height(img) as usize);
             qe_image_free(img);
+            qe_session_free(s);
+        }
+    }
+
+    /// A tile is the matching crop of the whole page at the same scale, so tiles join up seamlessly.
+    #[test]
+    fn a_tile_matches_the_same_region_of_the_whole_page() {
+        unsafe {
+            let s = qe_session_new();
+            assert_eq!(qe_session_new_document(s, c"sample".as_ptr()), QE_OK);
+            let whole = qe_session_render_page(s, 0, 1.5);
+            assert!(!whole.is_null());
+            let (ww, stride) = (qe_image_width(whole) as usize, qe_image_stride(whole));
+            let pixels = std::slice::from_raw_parts(qe_image_pixels(whole), qe_image_len(whole));
+            let (x, y, w, h) = (64usize, 96usize, 128usize, 96usize);
+            let tile = qe_session_render_tile(s, 0, 1.5, x as i32, y as i32, w as i32, h as i32);
+            assert!(!tile.is_null());
+            assert_eq!((qe_image_width(tile) as usize, qe_image_height(tile) as usize), (w, h));
+            let tpix = std::slice::from_raw_parts(qe_image_pixels(tile), qe_image_len(tile));
+            let mut differing = 0usize;
+            for row in 0..h {
+                for col in 0..w {
+                    let a = &pixels[(y + row) * stride + (x + col) * 4..][..4];
+                    let b = &tpix[row * w * 4 + col * 4..][..4];
+                    if a.iter().zip(b).any(|(p, q)| p.abs_diff(*q) > 2) {
+                        differing += 1;
+                    }
+                }
+            }
+            assert!(ww > x + w);
+            // Antialiasing at a tile's edge may differ by a pixel or two; the rest must be identical.
+            assert!(differing * 100 < w * h, "{differing} of {} pixels differ", w * h);
+            // Bad arguments report an error instead of drawing.
+            assert!(qe_session_render_tile(s, 0, 1.0, 0, 0, 0, 10).is_null());
+            assert!(qe_session_render_tile(s, 9999, 1.0, 0, 0, 10, 10).is_null());
+            assert!(qe_session_render_tile(std::ptr::null_mut(), 0, 1.0, 0, 0, 10, 10).is_null());
+            qe_image_free(tile);
+            qe_image_free(whole);
             qe_session_free(s);
         }
     }

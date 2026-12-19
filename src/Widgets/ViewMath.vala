@@ -73,6 +73,94 @@ namespace Quill.ViewMath {
         return scale;
     }
 
+    // --- Tiles ---------------------------------------------------------------------------------
+    //
+    // A page too big to raster whole at the zoom asked for is drawn as tiles, only where it is seen. A small
+    // raster of the whole page lies under them, so a page that is still being drawn is never blank.
+
+    /** Side of a tile, in device pixels. */
+    public const int TILE_SIZE = 512;
+    /** A page whose full raster would be larger than this is drawn in tiles. 8 MP is about 32 MB as RGBA8. */
+    public const double TILE_MODE_PIXELS = 8000000.0;
+    /** Size of the whole-page raster under the tiles. */
+    public const double BASE_PIXELS = 2000000.0;
+    /** The engine draws at most 16 device pixels per point, which is 12 per CSS pixel. */
+    public const double MAX_TILE_SCALE = 12.0;
+
+    public struct TileRange {
+        public int first_column;
+        public int last_column;
+        public int first_row;
+        public int last_row;
+
+        public bool is_empty () {
+            return last_column < first_column || last_row < first_row;
+        }
+
+        public int count () {
+            return is_empty () ? 0 : (last_column - first_column + 1) * (last_row - first_row + 1);
+        }
+    }
+
+    /** True when the page at this zoom is too big to raster whole, so it is drawn in tiles. */
+    public bool use_tiles (int page_width, int page_height, double zoom, double device_scale) {
+        double scale = zoom * device_scale;
+        if (page_width <= 0 || page_height <= 0 || !(scale > 0)) {
+            return false;
+        }
+        return (double) page_width * scale * page_height * scale > TILE_MODE_PIXELS;
+    }
+
+    /** The scale tiles are drawn at: the page's full scale, bounded by what the engine draws. */
+    public double tile_scale (double zoom, double device_scale) {
+        double scale = zoom * device_scale;
+        return !(scale > 0) ? 1.0 : double.min (scale, MAX_TILE_SCALE);
+    }
+
+    /** The scale of the whole-page raster under the tiles: small enough to draw quickly and keep in memory. */
+    public double base_scale (int page_width, int page_height, double zoom, double device_scale) {
+        double scale = zoom * device_scale;
+        if (page_width <= 0 || page_height <= 0 || !(scale > 0)) {
+            return 1.0;
+        }
+        double pixels = (double) page_width * scale * page_height * scale;
+        return pixels > BASE_PIXELS ? scale * Math.sqrt (BASE_PIXELS / pixels) : scale;
+    }
+
+    /** Pixels along one side of a page raster at `scale`. */
+    public int raster_side (int css_side, double scale) {
+        return int.max (1, (int) Math.ceil (css_side * scale));
+    }
+
+    /**
+     * The tiles that cover the rectangle (`x0`, `y0`) to (`x1`, `y1`) of a `raster_width` x `raster_height`
+     * raster, plus `margin` tiles all round so a little scrolling finds them ready.
+     */
+    public TileRange tile_range (double x0, double y0, double x1, double y1,
+                                 int raster_width, int raster_height, int margin = 0) {
+        var range = TileRange () { first_column = 0, last_column = -1, first_row = 0, last_row = -1 };
+        if (x1 <= 0 || y1 <= 0 || x0 >= raster_width || y0 >= raster_height || x1 <= x0 || y1 <= y0) {
+            return range;
+        }
+        int columns = (raster_width + TILE_SIZE - 1) / TILE_SIZE;
+        int rows = (raster_height + TILE_SIZE - 1) / TILE_SIZE;
+        range.first_column = int.max (0, (int) Math.floor (x0 / TILE_SIZE) - margin);
+        range.last_column = int.min (columns - 1, (int) Math.floor ((x1 - 1) / TILE_SIZE) + margin);
+        range.first_row = int.max (0, (int) Math.floor (y0 / TILE_SIZE) - margin);
+        range.last_row = int.min (rows - 1, (int) Math.floor ((y1 - 1) / TILE_SIZE) + margin);
+        return range;
+    }
+
+    /** The pixels a tile covers along one axis: a full tile, or what is left at the page's edge. */
+    public int tile_extent (int index, int raster_side) {
+        return int.max (0, int.min (TILE_SIZE, raster_side - index * TILE_SIZE));
+    }
+
+    /** Cache key of a tile: page, scale (to 1/1000), column and row. */
+    public string tile_key (int page, double scale, int column, int row) {
+        return "%d:%d:%d:%d".printf (page, (int) Math.round (scale * 1000), column, row);
+    }
+
     /** True when two render scales are close enough that a raster at `a` serves a request for `b`. */
     public bool same_scale (double a, double b) {
         return Math.fabs (a - b) <= 0.02 * b;

@@ -27,6 +27,8 @@ char       *qe_session_path (const QeSession *session);    /* free with qe_strin
 int         qe_session_page_count (QeSession *session);    /* -1 on error */
 int         qe_session_page_size (QeSession *session, int page, float *w, float *h); /* points */
 QeImage    *qe_session_render_page (QeSession *session, int page, float scale);
+/* A w x h tile whose top-left is pixel (x, y) of the page at `scale` device pixels per point; at most 2048 a side. */
+QeImage    *qe_session_render_tile (QeSession *session, int page, float scale, int x, int y, int w, int h);
 
 /* Runs an editing command (e.g. "text.insert") with JSON-object parameters (NULL = {}).
  * QE_OK: the JSON result is in qe_session_result (). QE_EENGINE: message in qe_session_error (). */

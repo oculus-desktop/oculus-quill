@@ -18,6 +18,8 @@ public class Quill.Ruler : Gtk.DrawingArea {
     public signal void indents_changed (double left, double right, double first);
     public signal void tab_set (double pos, string align, double? clear_old);
     public signal void tab_cleared (double pos);
+    /** Escape: the keyboard goes back to the document. */
+    public signal void done ();
 
     /** The kind of tab a click adds: "left", "center", "right" or "decimal". */
     public string tab_kind { get; set; default = "left"; }
@@ -41,12 +43,25 @@ public class Quill.Ruler : Gtk.DrawingArea {
     private bool dragged = false;
     private bool off_ruler = false;
 
+    // The marker the keyboard moves: 0 first line, 1 left indent, 2 right indent, 3 and up the tab stops.
+    private int key_marker = 0;
+
     public Ruler () {
         Object (height_request: 26, hexpand: true);
         metric = !uses_inches ();
         set_draw_func (draw);
         add_css_class ("quill-ruler");
         update_property (Gtk.AccessibleProperty.LABEL, _("Ruler"), -1);
+        focusable = true;
+        tooltip_text = _("Up and Down choose a marker, Left and Right move it. Insert adds a tab stop, Delete removes it.");
+
+        var keys = new Gtk.EventControllerKey ();
+        keys.key_pressed.connect ((keyval) => press_key (keyval));
+        add_controller (keys);
+        notify["has-focus"].connect (() => {
+            describe_marker ();
+            queue_draw ();
+        });
 
         var drag = new Gtk.GestureDrag ();
         drag.drag_begin.connect (on_begin);
@@ -85,7 +100,123 @@ public class Quill.Ruler : Gtk.DrawingArea {
         indent_f = first;
         this.default_tab = default_tab;
         tabs = tab_list;
+        key_marker = key_marker.clamp (0, 2 + tabs.length);
+        describe_marker ();
         queue_draw ();
+    }
+
+    // --- Keyboard --------------------------------------------------------------------------
+
+    private double step () {
+        return metric ? 72.0 / 25.4 * 2.0 : 72.0 / 16.0; // 2 mm or a sixteenth of an inch
+    }
+
+    private double marker_value () {
+        switch (key_marker) {
+            case 0: return indent_l + indent_f;
+            case 1: return indent_l;
+            case 2: return indent_r;
+            default: return tabs[key_marker - 3].pos;
+        }
+    }
+
+    private void describe_marker () {
+        string[] names = { _("First line indent"), _("Left indent"), _("Right indent") };
+        var name = key_marker < 3 ? names[key_marker] : _("Tab stop");
+        var unit = metric ? _("%.1f cm") : _("%.2f in");
+        var value = marker_value () / (metric ? 72.0 / 2.54 : 72.0);
+        update_property (Gtk.AccessibleProperty.DESCRIPTION, "%s: %s".printf (name, unit.printf (value)), -1);
+    }
+
+    /** Handles a key on the focused ruler. */
+    public bool press_key (uint keyval) {
+        double direction = 0;
+        switch (keyval) {
+            case Gdk.Key.Up:
+                key_marker = (key_marker + 2 + tabs.length) % (3 + tabs.length);
+                break;
+            case Gdk.Key.Down:
+                key_marker = (key_marker + 1) % (3 + tabs.length);
+                break;
+            case Gdk.Key.Left:
+                direction = -1;
+                break;
+            case Gdk.Key.Right:
+                direction = 1;
+                break;
+            case Gdk.Key.Insert:
+            case Gdk.Key.plus:
+            case Gdk.Key.KP_Add:
+                add_tab ();
+                break;
+            case Gdk.Key.Delete:
+                if (key_marker >= 3) {
+                    var pos = tabs[key_marker - 3].pos;
+                    Tab[] left = {};
+                    for (int i = 0; i < tabs.length; i++) {
+                        if (i != key_marker - 3) {
+                            left += tabs[i];
+                        }
+                    }
+                    tabs = left;
+                    key_marker = key_marker.clamp (0, 2 + tabs.length);
+                    tab_cleared (pos);
+                }
+                break;
+            case Gdk.Key.Escape:
+                done ();
+                break;
+            default:
+                return false;
+        }
+        if (direction != 0) {
+            move_marker (direction);
+        }
+        describe_marker ();
+        queue_draw ();
+        return true;
+    }
+
+    // The right indent counts from the right margin inwards, so moving it right makes it smaller.
+    private void move_marker (double direction) {
+        var by = direction * step ();
+        switch (key_marker) {
+            case 0:
+                indent_f = (indent_l + indent_f + by).clamp (-margin_l, text_width ()) - indent_l;
+                indents_changed (indent_l, indent_r, indent_f);
+                break;
+            case 1:
+                indent_l = (indent_l + by).clamp (-margin_l, text_width ());
+                indents_changed (indent_l, indent_r, indent_f);
+                break;
+            case 2:
+                indent_r = (indent_r - by).clamp (-margin_r, text_width ());
+                indents_changed (indent_l, indent_r, indent_f);
+                break;
+            default:
+                var i = key_marker - 3;
+                var old = tabs[i].pos;
+                var moved = (old + by).clamp (0, text_width ());
+                if (moved != old) {
+                    tabs[i].pos = moved;
+                    tab_set (moved, tabs[i].align, old);
+                }
+                break;
+        }
+    }
+
+    private void add_tab () {
+        double pos = double.max (0, indent_l);
+        foreach (var tab in tabs) {
+            pos = double.max (pos, tab.pos);
+        }
+        pos += default_tab > 0 ? default_tab : 36;
+        if (pos > text_width ()) {
+            return;
+        }
+        tabs += Tab () { pos = pos, align = tab_kind };
+        key_marker = 2 + tabs.length;
+        tab_set (pos, tab_kind, null);
     }
 
     private double origin () {
@@ -179,11 +310,22 @@ public class Quill.Ruler : Gtk.DrawingArea {
             r = drag_value;
         }
         var accent = Gdk.RGBA ();
-        accent.parse ("#3689e6");
+        if (!get_style_context ().lookup_color ("accent_color", out accent)) {
+            accent = Adw.StyleManager.get_default ().get_accent_color ().to_rgba ();
+        }
         cr.set_source_rgba (accent.red, accent.green, accent.blue, 1);
         triangle (cr, x_of (l + f), top, true);
         triangle (cr, x_of (l), bottom, false);
         triangle (cr, x_of (text_width () - r), bottom, false);
+
+        // The marker the keyboard would move is ringed while the ruler has the focus.
+        if (has_focus) {
+            double[] at = { x_of (l + f), x_of (l), x_of (text_width () - r) };
+            double x = key_marker < 3 ? at[key_marker] : x_of (tabs[key_marker - 3].pos);
+            cr.set_line_width (2);
+            cr.arc (x, key_marker == 0 ? top + 4 : bottom - 4, 8, 0, 2 * Math.PI);
+            cr.stroke ();
+        }
     }
 
     private static void triangle (Cairo.Context cr, double x, double y, bool down) {

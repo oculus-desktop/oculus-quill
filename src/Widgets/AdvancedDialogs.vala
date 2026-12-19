@@ -116,6 +116,7 @@ namespace Quill.AdvancedDialogs {
             run_reporting.begin (view, parent, CONTROL_COMMANDS[kind.selected], Json.to_string (b.get_root (), false));
         });
         dialog.show_over (parent);
+        form.child_focus (Gtk.DirectionType.TAB_FORWARD);
     }
 
     // --- Sources and authorities -----------------------------------------------------------
@@ -238,6 +239,7 @@ namespace Quill.AdvancedDialogs {
             });
         });
         panel.show_over (parent);
+        form.child_focus (Gtk.DirectionType.TAB_FORWARD);
     }
 
     /** Mark Citation: flags the selected legal citation (or one typed here) for the table of authorities. */
@@ -256,6 +258,7 @@ namespace Quill.AdvancedDialogs {
                 entry.text.strip () != "" ? object_of ({ "entry" }, { entry.text.strip () }) : null);
         });
         dialog.show_over (parent);
+        form.child_focus (Gtk.DirectionType.TAB_FORWARD);
     }
 
     // --- Version history -------------------------------------------------------------------
@@ -302,10 +305,11 @@ namespace Quill.AdvancedDialogs {
             min_content_width = 420,
             hscrollbar_policy = Gtk.PolicyType.NEVER
         };
-        var label = new Gtk.Entry () { hexpand = true, placeholder_text = _("Name for the new version") };
+        var label = new Gtk.Entry () { hexpand = true, placeholder_text = _("Optional") };
         label.update_property (Gtk.AccessibleProperty.LABEL, _("Version name"), -1);
         var save = new Gtk.Button.with_label (_("Save Version"));
         var save_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
+        save_row.append (new Gtk.Label (_("New version:")) { mnemonic_widget = label });
         save_row.append (label);
         save_row.append (save);
         var note = new Gtk.Label (_("Versions are kept while this document is open. Restoring one can be undone.")) {
@@ -379,6 +383,7 @@ namespace Quill.AdvancedDialogs {
             run_reporting.begin (view, parent, "file.encrypt", Json.to_string (b.get_root (), false));
         });
         dialog.show_over (parent);
+        form.child_focus (Gtk.DirectionType.TAB_FORWARD);
     }
 
     // --- Envelopes, labels, merge rules ----------------------------------------------------
@@ -417,6 +422,7 @@ namespace Quill.AdvancedDialogs {
             run_reporting.begin (view, parent, "mailings.envelopes", Json.to_string (b.get_root (), false));
         });
         dialog.show_over (parent);
+        form.child_focus (Gtk.DirectionType.TAB_FORWARD);
     }
 
     private const string[] LABEL_PRODUCTS = {
@@ -456,6 +462,7 @@ namespace Quill.AdvancedDialogs {
             run_reporting.begin (view, parent, "mailings.labels", Json.to_string (b.get_root (), false));
         });
         dialog.show_over (parent);
+        form.child_focus (Gtk.DirectionType.TAB_FORWARD);
     }
 
     /** Rules: If…Then…Else, Skip Record If, Next Record and similar merge fields. */
@@ -496,5 +503,6 @@ namespace Quill.AdvancedDialogs {
                 { rules[rule.selected], field.text.strip (), value.text, then.text, otherwise.text }));
         });
         dialog.show_over (parent);
+        form.child_focus (Gtk.DirectionType.TAB_FORWARD);
     }
 }

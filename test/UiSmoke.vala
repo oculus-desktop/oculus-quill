@@ -118,6 +118,37 @@ void test_open_zoom_scroll () {
     spin (300);
     screenshot (win, "02-zoomed.png");
 
+    // --- tiles: at 4x a page is too big to raster whole, so only what is seen is drawn --------
+    win.activate_action ("zoom-reset", null);
+    spin (300);
+    view.zoom_to (4.0);
+    assert (view.page_at (0).tiled || wait_until (() => view.page_at (0).tiled));
+    assert (wait_until (() => view.tiles_rendered > 0));
+    spin (500);
+    int drawn = view.tiles_rendered;
+    int whole_pages = view.pages_rendered;
+    print ("tiles at 4x: %d tiles, %d whole pages, cache %.1f MB\n", drawn, whole_pages, view.tile_cache_bytes / 1048576.0);
+    // A page is 3264 x 4224 px at 4x, which is 7 x 9 tiles: far fewer than all 63 are drawn.
+    assert (drawn > 0 && drawn < 40);
+    assert (view.tile_cache_bytes < 128 * 1024 * 1024);
+    // The whole-page raster under the tiles is small.
+    assert (view.page_at (0).texture != null && view.page_at (0).texture.width * view.page_at (0).texture.height <= 2200000);
+    screenshot (win, "02b-tiles.png");
+    // Nothing is redrawn while idle.
+    spin (400);
+    assert (view.tiles_rendered == drawn);
+    // Scrolling well down asks for the tiles that come into view, and no whole-page re-raster.
+    var tadj = view.vertical_adjustment;
+    tadj.value = tadj.value + tadj.page_size * 2.5;
+    assert (wait_until (() => view.tiles_rendered > drawn));
+    assert (view.pages_rendered <= whole_pages + 2);
+    spin (400);
+    screenshot (win, "02c-tiles-scrolled.png");
+    // Back at 100%, pages go back to one raster each.
+    win.activate_action ("zoom-reset", null);
+    assert (wait_until (() => !view.page_at (0).tiled));
+    spin (300);
+
     // --- zoom reset and fit width --------------------------------------------------------
     win.activate_action ("zoom-reset", null);
     assert (Math.fabs (view.zoom - 1.0) < 1e-6);
@@ -708,6 +739,13 @@ void test_new_document () {
     win.present ();
     var view = win.document_view;
 
+    // The welcome screen holds no document, also once the engine has answered its first command.
+    spin (800);
+    assert (view.edit_state == null && view.page_count == 0);
+    assert (win.is_blank && !win.has_document);
+    assert (!(win.lookup_action ("save") as SimpleAction).enabled);
+    assert (!(win.lookup_action ("export-pdf") as SimpleAction).enabled);
+
     // An empty window takes the new document itself, and it starts untitled and clean.
     var windows_at_welcome = app.get_windows ().length ();
     var new_action = win.lookup_action ("new") as SimpleAction;
@@ -813,6 +851,187 @@ void test_about () {
     win.force_close ();
 }
 
+// The top-level window other than `win`, once there is one.
+Gtk.Window dialog_over (Gtk.Window win) {
+    Gtk.Window? found = null;
+    assert (wait_until (() => {
+        foreach (var top in Gtk.Window.list_toplevels ()) {
+            var w = top as Gtk.Window;
+            if (w != null && w != win && w.visible && w.transient_for == win) {
+                found = w;
+            }
+        }
+        return found != null;
+    }));
+    return found;
+}
+
+void test_keyboard () {
+    var app = shared_app ();
+    var win = new MainWindow (app);
+    win.default_width = 1100;
+    win.default_height = 760;
+    app.add_window (win);
+    win.present ();
+    var view = win.document_view;
+    win.start_new (null);
+    assert (wait_until (() => view.page_count >= 1 && view.edit_state != null));
+    view.grab_focus_canvas ();
+    spin (300);
+    var canvas = win.get_focus ();
+    assert (canvas is TextCanvas);
+
+    // Ctrl+Tab and Ctrl+Shift+Tab both leave the document.
+    assert (view.press_key (Gdk.Key.Tab, Gdk.ModifierType.CONTROL_MASK));
+    assert (win.get_focus () != null && win.get_focus () != canvas);
+    view.grab_focus_canvas ();
+    assert (view.press_key (Gdk.Key.ISO_Left_Tab, Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK));
+    assert (win.get_focus () != null && win.get_focus () != canvas);
+    view.grab_focus_canvas ();
+
+    // Shortcuts don't collide, and F10 is left to the main menu.
+    assert (app.get_accels_for_action ("win.numbering")[0] != app.get_accels_for_action ("win.new-from-template")[0]);
+    assert (app.get_accels_for_action ("win.focus-mode")[0] != "F10");
+
+    // Escape leaves Focus Mode.
+    win.lookup_action ("focus-mode").change_state (new Variant.boolean (true));
+    assert (!view.press_key (Gdk.Key.Escape));
+    assert (win.leave_focus_mode ());
+    assert (!win.lookup_action ("focus-mode").get_state ().get_boolean ());
+    assert (!win.leave_focus_mode ());
+
+    // Opening Comments keeps the Navigation Pane toggle in step.
+    win.show_comments_tab ();
+    assert (win.lookup_action ("navigation").get_state ().get_boolean ());
+    win.lookup_action ("navigation").change_state (new Variant.boolean (false));
+    spin (300);
+
+    // Bold on a selection shows as checked (checked below in the screenshot too).
+    view.commit_text ("Some words to select here.");
+    assert (wait_until (() => view.edit_state.dirty));
+    view.press_key (Gdk.Key.a, Gdk.ModifierType.CONTROL_MASK);
+    assert (wait_until (() => view.edit_state.has_selection));
+    win.activate_action ("bold", null);
+    assert (wait_until (() => view.edit_state.bold));
+    spin (600);
+    screenshot (win, "30-bold-checked.png");
+
+    // The context menu from the keyboard, without moving the caret or losing the selection.
+    view.show_context_menu_at_caret ();
+    spin (600);
+    assert (view.edit_state.has_selection);
+    var focus = win.get_focus ();
+    assert (focus != null && focus.get_ancestor (typeof (Gtk.PopoverMenu)) != null);
+    ((Gtk.Popover) focus.get_ancestor (typeof (Gtk.PopoverMenu))).popdown ();
+    spin (300);
+    assert (win.get_focus () is TextCanvas);
+
+    // Objects: selected, resized and deselected from the keyboard.
+    view.press_key (Gdk.Key.End, Gdk.ModifierType.CONTROL_MASK);
+    view.run.begin ("insert.shape", "{\"kind\":\"rectangle\",\"width\":120,\"height\":70,\"fill\":\"3584E4\"}");
+    assert (wait_until (() => view.edit_state.object_selected));
+    assert (view.press_key (Gdk.Key.Escape));
+    assert (wait_until (() => !view.edit_state.object_selected));
+    win.activate_action ("select-next-object", null);
+    assert (wait_until (() => view.edit_state.object_selected));
+    var rect = view.edit_state.object_rect;
+    assert (view.press_key (Gdk.Key.Right, Gdk.ModifierType.ALT_MASK));
+    assert (wait_until (() => view.edit_state.object_selected && view.edit_state.object_rect.w > rect.w + 3));
+    // The pointer says what a press would do.
+    rect = view.edit_state.object_rect;
+    assert (view.cursor_for (0, rect.x, rect.y) == "nw-resize");
+    assert (view.cursor_for (0, rect.x + rect.w / 2, rect.y + rect.h / 2) == "move");
+    assert (view.cursor_for (0, rect.x + rect.w + 100, rect.y) == "text");
+    spin (600);
+    screenshot (win, "31-object-keyboard.png");
+    assert (view.press_key (Gdk.Key.Escape));
+    assert (wait_until (() => !view.edit_state.object_selected));
+
+    // The ruler: an indent and a tab stop without the mouse.
+    win.lookup_action ("ruler").change_state (new Variant.boolean (true));
+    spin (500);
+    view.ruler.grab_focus ();
+    assert (view.ruler.has_focus);
+    view.ruler.press_key (Gdk.Key.Down); // left indent
+    view.ruler.press_key (Gdk.Key.Right);
+    assert (wait_until (() => view.edit_state.indent_left > 0));
+    view.ruler.press_key (Gdk.Key.Insert);
+    assert (wait_until (() => view.edit_state.tabs.length == 1));
+    var tab = view.edit_state.tabs[0].pos;
+    view.ruler.press_key (Gdk.Key.Right);
+    assert (wait_until (() => view.edit_state.tabs.length == 1 && view.edit_state.tabs[0].pos > tab));
+    spin (300);
+    screenshot (win, "32-ruler-keyboard.png");
+    view.ruler.press_key (Gdk.Key.Delete);
+    assert (wait_until (() => view.edit_state.tabs.length == 0));
+    win.lookup_action ("ruler").change_state (new Variant.boolean (false));
+
+    // Dialogs start in their first field.
+    foreach (var name in new string[] { "insert-table", "insert-shape", "page-setup" }) {
+        win.activate_action (name, null);
+        var dialog = dialog_over (win);
+        spin (400);
+        var at = dialog.get_focus ();
+        assert (at != null);
+        if (name == "insert-table") {
+            assert (at.get_ancestor (typeof (Gtk.SpinButton)) != null);
+        } else {
+            assert (at.get_ancestor (typeof (Gtk.DropDown)) != null);
+        }
+        screenshot (dialog, "33-%s.png".printf (name));
+        dialog.destroy ();
+        spin (200);
+    }
+    foreach (var name in new string[] { "insert-symbol", "insert-link", "insert-chart", "manage-styles", "about", "shortcuts" }) {
+        win.activate_action (name, null);
+        var dialog = dialog_over (win);
+        spin (500);
+        screenshot (dialog, "34-%s.png".printf (name));
+        dialog.destroy ();
+        spin (200);
+    }
+
+    // The main menu, and Subscript and friends on the toolbar.
+    Gtk.MenuButton? menu_button = find_primary (win.get_titlebar ());
+    assert (menu_button != null);
+    menu_button.popup ();
+    spin (600);
+    var popover = menu_button.popover;
+    print ("main menu %dx%d\n", popover.get_width (), popover.get_height ());
+    screenshot_widget (popover, "35-main-menu.png");
+    assert (popover.get_height () > 0 && popover.get_height () < 760);
+    menu_button.popdown ();
+    win.force_close ();
+}
+
+Gtk.MenuButton? find_primary (Gtk.Widget widget) {
+    var button = widget as Gtk.MenuButton;
+    if (button != null && button.primary) {
+        return button;
+    }
+    for (var child = widget.get_first_child (); child != null; child = child.get_next_sibling ()) {
+        var found = find_primary (child);
+        if (found != null) {
+            return found;
+        }
+    }
+    return null;
+}
+
+void screenshot_widget (Gtk.Popover popover, string name) {
+    var dir = Environment.get_variable ("QUILL_SHOTS");
+    if (dir == null) {
+        return;
+    }
+    var paintable = new Gtk.WidgetPaintable (popover);
+    var snapshot = new Gtk.Snapshot ();
+    paintable.snapshot (snapshot, popover.get_width (), popover.get_height ());
+    var node = snapshot.free_to_node ();
+    if (node != null) {
+        popover.get_native ().get_renderer ().render_texture (node, null).save_to_png (Path.build_filename (dir, name));
+    }
+}
+
 int main (string[] args) {
     if (!Gtk.init_check ()) {
         print ("no display, skipping\n");
@@ -854,6 +1073,7 @@ int main (string[] args) {
     }
     Test.add_func ("/ui/object-selection", test_object_selection);
     Test.add_func ("/ui/about", test_about);
+    Test.add_func ("/ui/keyboard", test_keyboard);
     Test.add_func ("/ui/store-screenshots", test_store_screenshots);
     return Test.run ();
 }

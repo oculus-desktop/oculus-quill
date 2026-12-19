@@ -14,14 +14,13 @@ public class Quill.FormatBar : Gtk.Box {
     /** Hands keyboard focus back to the document after a choice. */
     public signal void done ();
 
-    private bool syncing = false;
+    private OculusCraft.FormatControls controls = new OculusCraft.FormatControls ("quill");
 
     private Gtk.DropDown style_dropdown;
     private Gtk.StringList style_names = new Gtk.StringList (null);
     private string[] style_ids = {};
 
-    private Gtk.DropDown font_dropdown;
-    private Gtk.StringList font_names = new Gtk.StringList (null);
+    private OculusCraft.FontPicker fonts;
 
     private Gtk.SpinButton size_spin;
     private Gtk.ToggleButton bold_button;
@@ -31,7 +30,7 @@ public class Quill.FormatBar : Gtk.Box {
     private Gtk.ToggleButton sub_button;
     private Gtk.ToggleButton super_button;
     private Gtk.ColorDialogButton color_button;
-    private Gtk.ToggleButton[] align_buttons = {};
+    private OculusCraft.AlignmentGroup alignment_group;
     private const string[] ALIGNMENTS = { "left", "center", "right", "justify" };
     private Gtk.ToggleButton painter_button;
     private Gtk.MenuButton table_button;
@@ -40,15 +39,10 @@ public class Quill.FormatBar : Gtk.Box {
 
     construct {
         orientation = Gtk.Orientation.VERTICAL;
+        controls.command.connect ((name, params_json) => command (name, params_json));
+        controls.done.connect (() => done ());
 
-        var wrap = new Adw.WrapBox () {
-            margin_start = 6,
-            margin_end = 6,
-            margin_top = 4,
-            margin_bottom = 4,
-            child_spacing = 12,
-            line_spacing = 4
-        };
+        var wrap = controls.wrap_row ();
 
         // --- Insert and table tools ---------------------------------------------------------
         var insert = new Gtk.MenuButton () {
@@ -79,43 +73,18 @@ public class Quill.FormatBar : Gtk.Box {
         style_dropdown.update_property (Gtk.AccessibleProperty.LABEL, _("Paragraph Style"), -1);
         style_dropdown.notify["selected"].connect (() => {
             var index = (int) style_dropdown.selected;
-            if (!syncing && index >= 0 && index < style_ids.length) {
+            if (!controls.syncing && index >= 0 && index < style_ids.length) {
                 command ("styles.apply", string_params ("style", style_ids[index]));
                 done ();
             }
         });
 
-        font_dropdown = new Gtk.DropDown (font_names, new Gtk.PropertyExpression (typeof (Gtk.StringObject), null, "string")) {
-            tooltip_text = _("Font"),
-            enable_search = true,
-            width_request = 170
-        };
-        font_dropdown.update_property (Gtk.AccessibleProperty.LABEL, _("Font"), -1);
-        font_dropdown.notify["selected"].connect (() => {
-            var item = font_dropdown.selected_item as Gtk.StringObject;
-            if (!syncing && item != null) {
-                command ("format.font", string_params ("name", item.string));
-                done ();
-            }
-        });
-
-        size_spin = new Gtk.SpinButton.with_range (6, 96, 1) {
-            value = 11,
-            tooltip_text = _("Font Size"),
-            focus_on_click = false,
-            width_chars = 3
-        };
-        size_spin.update_property (Gtk.AccessibleProperty.LABEL, _("Font Size"), -1);
-        size_spin.value_changed.connect (() => {
-            if (!syncing) {
-                command ("format.size", "{\"size\":%s}".printf (size_spin.value.to_string ()));
-                done ();
-            }
-        });
+        fonts = controls.font_picker ("format.font");
+        size_spin = controls.size_spin ("format.size");
 
         var face = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
         face.append (style_dropdown);
-        face.append (font_dropdown);
+        face.append (fonts.widget);
         face.append (size_spin);
         wrap.append (face);
         wrap.append (separator ());
@@ -142,32 +111,14 @@ public class Quill.FormatBar : Gtk.Box {
 
         // --- Colours ------------------------------------------------------------------------
         var colors = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
-        color_button = new Gtk.ColorDialogButton (new Gtk.ColorDialog () {
-            title = _("Text Colour"),
-            with_alpha = false
-        }) {
-            tooltip_text = _("Text Colour"),
-            rgba = Gdk.RGBA () { red = 0, green = 0, blue = 0, alpha = 1 }
-        };
-        color_button.add_css_class ("quill-swatch");
-        color_button.update_property (Gtk.AccessibleProperty.LABEL, _("Text Colour"), -1);
-        color_button.notify["rgba"].connect (() => {
-            if (!syncing) {
-                Gdk.RGBA? c = color_button.get_rgba ();
-                if (c == null) {
-                    return;
-                }
-                command ("format.color", string_params ("color", "%02X%02X%02X".printf (
-                    (int) Math.round (c.red * 255), (int) Math.round (c.green * 255), (int) Math.round (c.blue * 255))));
-                done ();
-            }
-        });
+        color_button = controls.color_button (_("Text Colour"), "format.color",
+                                              Gdk.RGBA () { red = 0, green = 0, blue = 0, alpha = 1 });
         colors.append (color_button);
 
         var highlight = new Gtk.MenuButton () {
 
             css_classes = { "flat" },
-            icon_name = "color-select-symbolic",
+            icon_name = "quill-highlight-symbolic",
             tooltip_text = _("Highlight Colour"),
             menu_model = highlight_menu ()
         };
@@ -177,26 +128,14 @@ public class Quill.FormatBar : Gtk.Box {
         wrap.append (separator ());
 
         // --- Paragraph ------------------------------------------------------------------------
-        var alignment = linked ();
         string[] icons = { "format-justify-left-symbolic", "format-justify-center-symbolic", "format-justify-right-symbolic", "format-justify-fill-symbolic" };
         string[] names = { _("Align Left"), _("Centre"), _("Align Right"), _("Justify") };
-        string[] actions = { "win.align-left", "win.align-center", "win.align-right", "win.align-justify" };
-        for (int i = 0; i < ALIGNMENTS.length; i++) {
-            var button = toggle (icons[i], names[i], actions[i], null);
-            var command_name = "para." + (i == 3 ? "justify" : "align" + ALIGNMENTS[i].substring (0, 1).up () + ALIGNMENTS[i].substring (1));
-            button.toggled.connect (() => {
-                if (!syncing && button.active) {
-                    command (command_name, null);
-                    done ();
-                } else if (!syncing) {
-                    // Clicking the active alignment must not leave nothing selected.
-                    syncing = true;
-                    button.active = true;
-                    syncing = false;
-                }
-            });
-            align_buttons += button;
-            alignment.append (button);
+        string?[] actions = { "win.align-left", "win.align-center", "win.align-right", "win.align-justify" };
+        string[] commands = { "para.alignLeft", "para.alignCenter", "para.alignRight", "para.justify" };
+        alignment_group = controls.alignment (ALIGNMENTS, icons, names, actions, commands);
+        var alignment = alignment_group.widget;
+        for (var child = alignment.get_first_child (); child != null; child = child.get_next_sibling ()) {
+            mark_toggle (child);
         }
         wrap.append (alignment);
         wrap.append (separator ());
@@ -230,10 +169,12 @@ public class Quill.FormatBar : Gtk.Box {
         };
         painter_button.update_property (Gtk.AccessibleProperty.LABEL, _("Copy Formatting"), -1);
         painter_button.toggled.connect (() => {
-            if (!syncing) {
+            if (!controls.syncing) {
                 command ("edit.formatPainter", null);
             }
         });
+
+        mark_toggle (painter_button);
 
         var clean = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
         clean.append (painter_button);
@@ -284,30 +225,27 @@ public class Quill.FormatBar : Gtk.Box {
 
     /** The paragraph styles to offer, as parallel arrays of ids and display names. */
     public void set_styles (string[] ids, string[] names) {
-        syncing = true;
+        controls.syncing = true;
         style_ids = ids;
         style_names.splice (0, style_names.get_n_items (), names);
         style_dropdown.selected = Gtk.INVALID_LIST_POSITION;
-        syncing = false;
+        controls.syncing = false;
     }
 
     public void set_fonts (string[] families) {
-        syncing = true;
-        font_names.splice (0, font_names.get_n_items (), families);
-        font_dropdown.selected = Gtk.INVALID_LIST_POSITION;
-        syncing = false;
+        fonts.set_families (families);
     }
 
     /** Shows whether the format painter is armed. */
     public void set_painter (bool armed) {
-        syncing = true;
+        controls.syncing = true;
         painter_button.active = armed;
-        syncing = false;
+        controls.syncing = false;
     }
 
     /** Shows the formatting at the caret. */
     public void sync (Engine.EditState state) {
-        syncing = true;
+        controls.syncing = true;
         table_button.visible = state.in_table;
         bold_button.active = state.bold;
         italic_button.active = state.italic;
@@ -319,11 +257,7 @@ public class Quill.FormatBar : Gtk.Box {
             size_spin.value = state.size;
         }
 
-        if (state.font != null) {
-            select_font (state.font);
-        } else {
-            font_dropdown.selected = Gtk.INVALID_LIST_POSITION;
-        }
+        fonts.show (state.font);
 
         var style_index = Gtk.INVALID_LIST_POSITION;
         for (int i = 0; i < style_ids.length; i++) {
@@ -333,9 +267,7 @@ public class Quill.FormatBar : Gtk.Box {
         }
         style_dropdown.selected = style_index;
 
-        for (int i = 0; i < ALIGNMENTS.length; i++) {
-            align_buttons[i].active = ALIGNMENTS[i] == state.paragraph_align;
-        }
+        alignment_group.show (state.paragraph_align);
         bullets_button.active = state.in_list && state.list_kind == "bullet";
         numbering_button.active = state.in_list && state.list_kind == "number";
 
@@ -345,63 +277,33 @@ public class Quill.FormatBar : Gtk.Box {
         } else {
             color_button.rgba = Gdk.RGBA () { red = 0, green = 0, blue = 0, alpha = 1 };
         }
-        syncing = false;
-    }
-
-    private void select_font (string family) {
-        for (uint i = 0; i < font_names.get_n_items (); i++) {
-            if (font_names.get_string (i) == family) {
-                font_dropdown.selected = i;
-                return;
-            }
-        }
-        // A font the picker does not list (it came with the document): add it so it shows.
-        font_names.append (family);
-        font_dropdown.selected = font_names.get_n_items () - 1;
+        controls.syncing = false;
     }
 
     // --- Building blocks -------------------------------------------------------------------
 
-    private static Gtk.Separator separator () {
-        return new Gtk.Separator (Gtk.Orientation.VERTICAL) { margin_top = 4, margin_bottom = 4 };
+    private Gtk.Separator separator () {
+        return controls.separator ();
     }
 
-    private static Gtk.Box linked () {
-        // Flat buttons side by side: an active toggle is the only one with a background.
-        return new Gtk.Box (Gtk.Orientation.HORIZONTAL, 2);
+    private Gtk.Box linked () {
+        return controls.group ();
     }
 
     private Gtk.ToggleButton toggle (string? icon, string label, string? action, string? engine_command, string? text = null) {
-        var button = new Gtk.ToggleButton () {
-            css_classes = { "flat" },
-            focus_on_click = false,
-            tooltip_markup = action != null ? OculusCraft.Application.accel_tooltip (action, label) : label
-        };
-        if (icon != null) {
-            button.icon_name = icon;
-        } else {
-            button.child = new Gtk.Label (text);
-        }
-        button.update_property (Gtk.AccessibleProperty.LABEL, label, -1);
-        if (engine_command != null) {
-            button.toggled.connect (() => {
-                if (!syncing) {
-                    command (engine_command, null);
-                }
-            });
-        }
+        var button = controls.toggle (icon, label, action, engine_command, text);
+        mark_toggle (button);
         return button;
     }
 
+    // Setting `css_classes` drops the "toggle" class a toggle button starts with, and the accent colour of
+    // a checked one is styled through it.
+    private static void mark_toggle (Gtk.Widget button) {
+        button.add_css_class ("toggle");
+    }
+
     private Gtk.Button plain (string icon, string label, string? action, string engine_command) {
-        var button = new Gtk.Button.from_icon_name (icon) {
-            css_classes = { "flat" },
-            focus_on_click = false,
-            tooltip_markup = action != null ? OculusCraft.Application.accel_tooltip (action, label) : label
-        };
-        button.update_property (Gtk.AccessibleProperty.LABEL, label, -1);
-        button.clicked.connect (() => command (engine_command, null));
-        return button;
+        return controls.plain (icon, label, action, engine_command);
     }
 
     private static MenuModel insert_menu () {
@@ -506,8 +408,6 @@ public class Quill.FormatBar : Gtk.Box {
     }
 
     private static string string_params (string name, string value) {
-        var b = new Json.Builder ();
-        b.begin_object ().set_member_name (name).add_string_value (value).end_object ();
-        return Json.to_string (b.get_root (), false);
+        return OculusCraft.FormatControls.string_params (name, value);
     }
 }

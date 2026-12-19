@@ -9,7 +9,7 @@
 // whole document. Only pages near the viewport are rasterised (on the engine's worker thread);
 // rasters of pages that scroll far away are released so memory stays bounded however long the
 // document is.
-public class Quill.DocumentView : Gtk.Box {
+public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
     private const int PAGE_SPACING = 12;
     private const int PAGE_MARGIN = 18;
     /** Pages within this many viewport heights of the viewport are rasterised ahead of time. */
@@ -48,6 +48,16 @@ public class Quill.DocumentView : Gtk.Box {
     private Engine.Session.PageSize[] sizes = {};
     private ViewMath.PageSlot[] slots = {};
 
+    /** Rendered tiles of every page drawn in tiles, oldest dropped first when over the budget. */
+    private const size_t TILE_CACHE_BYTES = 256 * 1024 * 1024;
+    private OculusCraft.LruCache<Engine.Session.Rendered> tiles = new OculusCraft.LruCache<Engine.Session.Rendered> (TILE_CACHE_BYTES);
+    private HashTable<string, Cancellable> tile_requests = new HashTable<string, Cancellable> (str_hash, str_equal);
+    /** How many tiles and whole pages the engine has drawn for this view, for tests and profiling. */
+    public int tiles_rendered { get; private set; default = 0; }
+    public int pages_rendered { get; private set; default = 0; }
+    /** The tile cache's size in bytes. */
+    public size_t tile_cache_bytes { get { return tiles.size; } }
+
     private int generation = 0;
     private bool opening = false;
     private uint refresh_source = 0;
@@ -56,13 +66,7 @@ public class Quill.DocumentView : Gtk.Box {
     private int64 reveal_until = 0;
 
     private Gtk.IMMulticontext im;
-    private Gtk.SearchBar search_bar;
-    private Gtk.SearchEntry search_entry;
-    private Gtk.Label search_status;
-    private Gtk.Entry replace_entry;
-    private Gtk.ToggleButton match_case;
-    private Gtk.ToggleButton whole_word;
-    private Gtk.ToggleButton replace_toggle;
+    private OculusCraft.FindBar find_bar;
     private bool painter_armed = false;
     private FormatBar format_bar;
     private Gtk.Revealer format_revealer;
@@ -127,7 +131,8 @@ public class Quill.DocumentView : Gtk.Box {
 
         append (build_format_bar ());
         append (build_ruler ());
-        append (build_search_bar ());
+        find_bar = new OculusCraft.FindBar (this);
+        append (find_bar);
         // The page indicator floats over the document and steps aside when the pointer nears it.
         var overlay = new Gtk.Overlay () {
             child = content_stack,
@@ -415,6 +420,12 @@ public class Quill.DocumentView : Gtk.Box {
             }
         }
 
+        var wanted = new HashTable<string, bool> (str_hash, str_equal);
+        for (int i = visible_first; i <= visible_last; i++) {
+            request_tiles (i, wanted);
+        }
+        cancel_unwanted_tiles (wanted);
+
         var page = ViewMath.current_page (slots, top, height);
         if (page != current_page) {
             current_page = page;
@@ -429,7 +440,17 @@ public class Quill.DocumentView : Gtk.Box {
         }
 
         var page = pages[index];
-        double want = ViewMath.render_scale (sizes[index].width, sizes[index].height, zoom, device_scale ());
+        double want;
+        if (ViewMath.use_tiles (sizes[index].width, sizes[index].height, zoom, device_scale ())) {
+            // Too big to raster whole at this zoom: a small raster of the page, and tiles where it is seen.
+            want = ViewMath.base_scale (sizes[index].width, sizes[index].height, zoom, device_scale ());
+            page.use_tiles (tiles, ViewMath.tile_scale (zoom, device_scale ()), zoom,
+                ViewMath.raster_side (sizes[index].width, ViewMath.tile_scale (zoom, device_scale ())),
+                ViewMath.raster_side (sizes[index].height, ViewMath.tile_scale (zoom, device_scale ())));
+        } else {
+            want = ViewMath.render_scale (sizes[index].width, sizes[index].height, zoom, device_scale ());
+            page.stop_tiles ();
+        }
 
         // A raster of an older revision is stale after an edit: keep showing it until the new one
         // arrives, but ask for a new one.
@@ -460,12 +481,106 @@ public class Quill.DocumentView : Gtk.Box {
             }
             page.pending = null;
             if (rendered != null && !cancellable.is_cancelled ()) {
+                pages_rendered++;
                 page.show_texture (rendered.texture, want, rendered.revision);
             }
         });
     }
 
+    /** Asks for the tiles of a tiled page that cover what is on screen (and one tile round it). */
+    private void request_tiles (int index, HashTable<string, bool> wanted) {
+        var page = pages[index];
+        if (!page.tiled) {
+            return;
+        }
+        double scale = ViewMath.tile_scale (zoom, device_scale ());
+        int raster_width = ViewMath.raster_side (sizes[index].width, scale);
+        int raster_height = ViewMath.raster_side (sizes[index].height, scale);
+
+        // The part of the page inside the viewport, in raster pixels. Positions come from the layout and the
+        // adjustments, not from the widgets' allocations, which lag behind a scroll until the next frame.
+        Graphene.Rect bounds;
+        if (!page.compute_bounds (pages_box, out bounds)) {
+            return;
+        }
+        double left = bounds.origin.x - scrolled.hadjustment.value;
+        double top = slots[index].y - scrolled.vadjustment.value;
+        double ratio = scale / zoom;
+        double x0 = double.max (0, -left) * ratio;
+        double y0 = double.max (0, -top) * ratio;
+        double x1 = double.min (bounds.size.width, scrolled.get_width () - left) * ratio;
+        double y1 = double.min (bounds.size.height, scrolled.get_height () - top) * ratio;
+
+        // The tiles in view first, then the ring round them.
+        for (int margin = 0; margin <= 1; margin++) {
+            var range = ViewMath.tile_range (x0, y0, x1, y1, raster_width, raster_height, margin);
+            for (int row = range.first_row; row <= range.last_row; row++) {
+                for (int column = range.first_column; column <= range.last_column; column++) {
+                    request_tile (index, scale, column, row, raster_width, raster_height, wanted);
+                }
+            }
+        }
+    }
+
+    private void request_tile (int index, double scale, int column, int row, int raster_width, int raster_height,
+                               HashTable<string, bool> wanted) {
+        var key = ViewMath.tile_key (index, scale, column, row);
+        if (wanted.contains (key)) {
+            return;
+        }
+        wanted[key] = true;
+        // Fresh already, or on its way. A stale tile (an older revision) stays on screen until replaced.
+        if (tiles.contains (key) && tiles.revision_of (key) >= revision) {
+            return;
+        }
+        if (tile_requests.contains (key)) {
+            return;
+        }
+
+        int x = column * ViewMath.TILE_SIZE;
+        int y = row * ViewMath.TILE_SIZE;
+        int w = ViewMath.tile_extent (column, raster_width);
+        int h = ViewMath.tile_extent (row, raster_height);
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        var cancellable = new Cancellable ();
+        tile_requests[key] = cancellable;
+        int started_in = generation;
+        session.render_tile.begin (index, scale, x, y, w, h, cancellable, (obj, res) => {
+            var rendered = session.render_tile.end (res);
+            if (started_in != generation) {
+                return;
+            }
+            tile_requests.remove (key);
+            if (rendered != null && !cancellable.is_cancelled ()) {
+                tiles.put (key, rendered, (size_t) w * h * 4, rendered.revision);
+                tiles_rendered++;
+                if (index < pages.length) {
+                    pages[index].queue_draw ();
+                }
+            }
+        });
+    }
+
+    /** Cancels the tile requests that are no longer wanted (scrolled away, or another zoom). */
+    private void cancel_unwanted_tiles (HashTable<string, bool> wanted) {
+        var stale = new GenericArray<string> ();
+        tile_requests.foreach ((key, request) => {
+            if (!wanted.contains (key)) {
+                stale.add (key);
+            }
+        });
+        for (int i = 0; i < stale.length; i++) {
+            tile_requests[stale[i]].cancel ();
+            tile_requests.remove (stale[i]);
+        }
+    }
+
     private void cancel_all () {
+        tile_requests.foreach ((key, request) => request.cancel ());
+        tile_requests.remove_all ();
+        tiles.clear ();
         foreach (var page in pages) {
             if (page != null) {
                 page.release ();
@@ -490,7 +605,9 @@ public class Quill.DocumentView : Gtk.Box {
         if (!result.ok) {
             debug ("%s: %s", command, result.error ?? "failed");
         }
-        if (result.state != null) {
+        // The engine answers with a state even before a document is open (loading the dictionary, say);
+        // taking it would make the welcome screen count as holding one.
+        if (result.state != null && edit_state != null) {
             apply_state (result.state, result.sizes, reveal);
             if (result.ok && (command.has_prefix ("view.") || command.has_prefix ("layout."))) {
                 // Neither changes the revision, but both change what the pages look like.
@@ -882,132 +999,38 @@ public class Quill.DocumentView : Gtk.Box {
     /** Opens the find bar and searches for `text`. */
     public void find (string text) {
         show_find ();
-        search_entry.text = text;
+        find_bar.text = text;
     }
 
     /** Jumps to the next (or previous) match of the text in the find bar. */
     public void find_next (bool forward = true) {
-        if (search_entry.text == "") {
-            show_find ();
-            return;
-        }
-        find_text.begin (forward);
+        find_bar.find_next (forward);
     }
 
     public void show_find (bool with_replace = false) {
-        search_bar.search_mode_enabled = true;
-        replace_toggle.active = with_replace || replace_toggle.active;
-        // Searching for what is selected is what people expect from Ctrl+F.
-        search_entry.grab_focus ();
+        find_bar.show_bar (with_replace);
     }
 
-    private Gtk.Widget build_search_bar () {
-        search_entry = new Gtk.SearchEntry () {
-            placeholder_text = _("Find in Document"),
-            width_chars = 32
-        };
-        search_status = new Gtk.Label ("");
-        search_status.add_css_class ("dim-label");
-        search_status.add_css_class ("numeric");
+    // The find bar's provider: the engine commands and the wording of what they found.
+    public string find_label { owned get { return _("Find in Document"); } }
+    public bool has_options { get { return true; } }
+    public bool has_previous { get { return true; } }
+    public bool find_as_you_type { get { return true; } }
 
-        var previous = new Gtk.Button.from_icon_name ("go-up-symbolic") {
-            tooltip_markup = OculusCraft.Application.accel_tooltip ("win.find-previous", _("Previous Match"))
-        };
-        previous.update_property (Gtk.AccessibleProperty.LABEL, _("Previous Match"), -1);
-        var next = new Gtk.Button.from_icon_name ("go-down-symbolic") {
-            tooltip_markup = OculusCraft.Application.accel_tooltip ("win.find-next", _("Next Match"))
-        };
-        next.update_property (Gtk.AccessibleProperty.LABEL, _("Next Match"), -1);
-        search_entry.update_property (Gtk.AccessibleProperty.LABEL, _("Find in Document"), -1);
-
-        var arrows = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
-        arrows.add_css_class ("linked");
-        arrows.append (previous);
-        arrows.append (next);
-
-        match_case = new Gtk.ToggleButton.with_label (_("Aa")) {
-            tooltip_text = _("Match Case")
-        };
-        match_case.update_property (Gtk.AccessibleProperty.LABEL, _("Match Case"), -1);
-        whole_word = new Gtk.ToggleButton.with_label (_("Words")) {
-            tooltip_text = _("Whole Words Only")
-        };
-        whole_word.update_property (Gtk.AccessibleProperty.LABEL, _("Whole Words Only"), -1);
-        var options = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
-        options.add_css_class ("linked");
-        options.append (match_case);
-        options.append (whole_word);
-
-        replace_toggle = new Gtk.ToggleButton () {
-            icon_name = "edit-find-replace-symbolic",
-            tooltip_markup = OculusCraft.Application.accel_tooltip ("win.replace", _("Find and Replace"))
-        };
-        replace_toggle.update_property (Gtk.AccessibleProperty.LABEL, _("Find and Replace"), -1);
-
-        var find_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
-        find_row.append (search_entry);
-        find_row.append (arrows);
-        find_row.append (options);
-        find_row.append (replace_toggle);
-        find_row.append (search_status);
-
-        replace_entry = new Gtk.Entry () {
-            placeholder_text = _("Replace With"),
-            width_chars = 32
-        };
-        replace_entry.update_property (Gtk.AccessibleProperty.LABEL, _("Replace With"), -1);
-        var replace_one = new Gtk.Button.with_label (_("Replace"));
-        var replace_all = new Gtk.Button.with_label (_("Replace All"));
-        var replace_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
-        replace_row.append (replace_entry);
-        replace_row.append (replace_one);
-        replace_row.append (replace_all);
-
-        var replace_revealer = new Gtk.Revealer () {
-            child = replace_row,
-            reveal_child = false
-        };
-        replace_toggle.bind_property ("active", replace_revealer, "reveal-child");
-
-        var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 6);
-        box.append (find_row);
-        box.append (replace_revealer);
-
-        search_bar = new Gtk.SearchBar () {
-            child = box
-        };
-        search_bar.connect_entry (search_entry);
-
-        search_entry.search_changed.connect (() => find_text.begin (true));
-        search_entry.activate.connect (() => find_text.begin (true));
-        next.clicked.connect (() => find_text.begin (true));
-        previous.clicked.connect (() => find_text.begin (false));
-        match_case.toggled.connect (() => find_text.begin (true));
-        whole_word.toggled.connect (() => find_text.begin (true));
-        search_entry.next_match.connect (() => find_text.begin (true));
-        search_entry.previous_match.connect (() => find_text.begin (false));
-        replace_one.clicked.connect (() => replace.begin (false));
-        replace_all.clicked.connect (() => replace.begin (true));
-        replace_entry.activate.connect (() => replace.begin (false));
-        search_bar.notify["search-mode-enabled"].connect (() => {
-            if (!search_bar.search_mode_enabled) {
-                search_status.label = "";
-                canvas.grab_focus ();
-            }
-        });
-        return search_bar;
+    public void focus_content () {
+        canvas.grab_focus ();
     }
 
     /** JSON for the engine's find and replace commands: the text and the option toggles. */
-    private string find_params (bool with_replacement = false) {
+    private static string find_params (string text, OculusCraft.FindOptions options, string? with = null) {
         var b = new Json.Builder ();
         b.begin_object ();
-        b.set_member_name ("text").add_string_value (search_entry.text);
-        if (with_replacement) {
-            b.set_member_name ("with").add_string_value (replace_entry.text);
+        b.set_member_name ("text").add_string_value (text);
+        if (with != null) {
+            b.set_member_name ("with").add_string_value (with);
         }
-        b.set_member_name ("matchCase").add_boolean_value (match_case.active);
-        b.set_member_name ("wholeWord").add_boolean_value (whole_word.active);
+        b.set_member_name ("matchCase").add_boolean_value (options.match_case);
+        b.set_member_name ("wholeWord").add_boolean_value (options.whole_word);
         b.end_object ();
         return Json.to_string (b.get_root (), false);
     }
@@ -1026,43 +1049,28 @@ public class Quill.DocumentView : Gtk.Box {
         }
     }
 
-    private async void replace (bool everywhere) {
-        if (search_entry.text == "") {
-            return;
-        }
-        var result = yield run (everywhere ? "edit.replaceAll" : "edit.replace", find_params (true));
+    public async string? replace_match (string text, string with, OculusCraft.FindOptions options, bool all) {
+        var result = yield run (all ? "edit.replaceAll" : "edit.replace", find_params (text, options, with));
         if (!result.ok) {
-            return;
+            return null;
         }
-        if (everywhere) {
+        if (all) {
             var n = int_member (result.result, "replaced", int_member (result.result, "count", 0));
-            search_status.label = n > 0 ? ngettext ("%d replaced", "%d replaced", n).printf (n) : _("No matches");
-        } else {
-            var left = int_member (result.result, "remaining", -1);
-            search_status.label = left >= 0 ? ngettext ("%d match left", "%d matches left", left).printf (left) : "";
+            return n > 0 ? ngettext ("%d replaced", "%d replaced", n).printf (n) : _("No matches");
         }
-        announce (search_status.label, Gtk.AccessibleAnnouncementPriority.LOW);
+        var left = int_member (result.result, "remaining", -1);
+        return left >= 0 ? ngettext ("%d match left", "%d matches left", left).printf (left) : null;
     }
 
-    private async void find_text (bool forward) {
-        var text = search_entry.text;
-        if (text == "") {
-            search_status.label = "";
-            return;
-        }
-        var params = find_params ();
+    public async string? find_match (string text, OculusCraft.FindOptions options, bool forward) {
+        var params = find_params (text, options);
         var counted = yield run ("edit.find", params, false);
         int count = int_member (counted.ok ? counted.result : null, "count", -1);
         if (count == 0) {
-            search_status.label = _("No matches");
-            announce (search_status.label, Gtk.AccessibleAnnouncementPriority.MEDIUM);
-            return;
-        }
-        search_status.label = count > 0 ? ngettext ("%d match", "%d matches", count).printf (count) : "";
-        if (count > 0) {
-            announce (search_status.label, Gtk.AccessibleAnnouncementPriority.LOW);
+            return _("No matches");
         }
         yield run (forward ? "edit.findNext" : "edit.findPrevious", params);
+        return count > 0 ? ngettext ("%d match", "%d matches", count).printf (count) : null;
     }
 
     public bool has_selection {
@@ -1109,6 +1117,7 @@ public class Quill.DocumentView : Gtk.Box {
     private Gtk.Widget build_ruler () {
         ruler_bar = new RulerBar ();
         var ruler = ruler_bar.ruler;
+        ruler.done.connect (() => canvas.grab_focus ());
         ruler.indents_changed.connect ((left, right, first) => {
             run.begin ("para.indents", "{\"left\":%s,\"right\":%s,\"firstLine\":%s}".printf (
                 pt_text (left), pt_text (right), pt_text (first)));
@@ -1304,6 +1313,20 @@ public class Quill.DocumentView : Gtk.Box {
         pages_box.add_controller (drag);
 
         pages_box.cursor = new Gdk.Cursor.from_name ("text", null);
+        var motion = new Gtk.EventControllerMotion ();
+        motion.motion.connect ((x, y) => {
+            int page;
+            double px, py;
+            if (object_drag != 0) {
+                return;
+            }
+            var found = locate (x, y, out page, out px, out py);
+            if (found) {
+                pages_box.cursor = new Gdk.Cursor.from_name (cursor_for (page, px, py), null);
+            }
+        });
+        pages_box.add_controller (motion);
+        OculusCraft.Style.add_context_menu_keys (canvas, () => show_context_menu_at_caret ());
 
         // Text dropped from another app lands where it is dropped.
         var drop = new Gtk.DropTarget (typeof (string), Gdk.DragAction.COPY);
@@ -1319,6 +1342,46 @@ public class Quill.DocumentView : Gtk.Box {
             return true;
         });
         pages_box.add_controller (drop);
+    }
+
+    /** Moves keyboard focus on from the document, going round to the other end of the window if need be. */
+    private void leave_document (Gtk.DirectionType direction) {
+        // Asking the window to move the focus on leaves it on the canvas, so look outwards from here: the
+        // widgets after (or before) the canvas, then those after its parent, and so on.
+        var backward = direction == Gtk.DirectionType.TAB_BACKWARD;
+        for (Gtk.Widget w = canvas; w.get_parent () != null; w = w.get_parent ()) {
+            for (var next = backward ? w.get_prev_sibling () : w.get_next_sibling (); next != null;
+                 next = backward ? next.get_prev_sibling () : next.get_next_sibling ()) {
+                if (next.child_focus (direction)) {
+                    return;
+                }
+            }
+        }
+        var window = get_root () as Gtk.Window;
+        var header = window != null ? window.get_titlebar () : null;
+        if (header == null || !header.get_visible () || !header.child_focus (direction)) {
+            // In Focus Mode there is nothing but the document: start again from the top of the window.
+            format_bar.child_focus (direction);
+        }
+    }
+
+    private void resize_object (double dw, double dh) {
+        var r = edit_state.object_rect;
+        var b = new Json.Builder ();
+        b.begin_object ()
+            .set_member_name ("width").add_double_value (double.max (6, r.w + dw))
+            .set_member_name ("height").add_double_value (double.max (6, r.h + dh))
+            .end_object ();
+        run.begin ("arrange.bounds", Json.to_string (b.get_root (), false), false);
+    }
+
+    /** Selects the next (or previous) picture, shape or other object, for the keyboard. */
+    public async void select_next_object (bool backward) {
+        if (edit_state == null) {
+            return;
+        }
+        canvas.grab_focus ();
+        yield run ("quill.selectNextObject", backward ? "{\"backward\":true}" : null);
     }
 
     private async void nudge_object (uint keyval, double dx, double dy) {
@@ -1348,10 +1411,7 @@ public class Quill.DocumentView : Gtk.Box {
         // Ctrl+Tab leaves the document, since a plain Tab types one. (Undo, Redo, Find and the
         // formatting shortcuts are window actions, see MainWindow.)
         if (ctrl && !alt && (keyval == Gdk.Key.Tab || keyval == Gdk.Key.ISO_Left_Tab)) {
-            var root = get_root ();
-            if (root != null) {
-                root.child_focus (shift ? Gtk.DirectionType.TAB_BACKWARD : Gtk.DirectionType.TAB_FORWARD);
-            }
+            leave_document (shift ? Gtk.DirectionType.TAB_BACKWARD : Gtk.DirectionType.TAB_FORWARD);
             return true;
         }
 
@@ -1375,6 +1435,22 @@ public class Quill.DocumentView : Gtk.Box {
                     return true;
                 default:
                     break;
+            }
+        }
+
+        // Alt+arrows resize a selected object. (Shift+arrows stay text selection.)
+        if (edit_state.object_selected && alt && !ctrl && !shift) {
+            double dw = 0, dh = 0;
+            switch (keyval) {
+                case Gdk.Key.Left: case Gdk.Key.KP_Left: dw = -6; break;
+                case Gdk.Key.Right: case Gdk.Key.KP_Right: dw = 6; break;
+                case Gdk.Key.Up: case Gdk.Key.KP_Up: dh = -6; break;
+                case Gdk.Key.Down: case Gdk.Key.KP_Down: dh = 6; break;
+                default: break;
+            }
+            if (dw != 0 || dh != 0) {
+                resize_object (dw, dh);
+                return true;
             }
         }
 
@@ -1578,26 +1654,42 @@ public class Quill.DocumentView : Gtk.Box {
             return false;
         }
         var r = state.object_rect;
+        var hit = object_part_at (page, px, py);
+        if (hit < 0) {
+            return false;
+        }
+        object_drag = hit < 8 ? 2 : 1;
+        object_handle = hit;
+        object_start = r;
+        object_now = r;
+        return true;
+    }
+
+    /** What of the selected object is at a point: a handle 0 to 7, its body 8, or -1 for neither. */
+    private int object_part_at (int page, double px, double py) {
+        var state = edit_state;
+        if (state == null || !state.object_selected || state.object_rect.page != page) {
+            return -1;
+        }
+        var r = state.object_rect;
         var px_per_pt = zoom * 96.0 / 72.0;
         var xs = new double[8];
         var ys = new double[8];
         PageWidget.handle_points (r, xs, ys);
         for (int i = 0; i < 8; i++) {
             if (Math.fabs (xs[i] - px) * px_per_pt <= 7 && Math.fabs (ys[i] - py) * px_per_pt <= 7) {
-                object_drag = 2;
-                object_handle = i;
-                object_start = r;
-                object_now = r;
-                return true;
+                return i;
             }
         }
-        if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) {
-            object_drag = 1;
-            object_start = r;
-            object_now = r;
-            return true;
-        }
-        return false;
+        return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h ? 8 : -1;
+    }
+
+    /** The pointer over a point on a page: resize arrows on handles, move on an object, else a text beam. */
+    public string cursor_for (int page, double px, double py) {
+        const string[] CURSORS = { "nw-resize", "n-resize", "ne-resize", "e-resize",
+                                   "se-resize", "s-resize", "sw-resize", "w-resize", "move" };
+        var part = object_part_at (page, px, py);
+        return part < 0 ? "text" : CURSORS[part];
     }
 
     private void update_object_drag (double offset_x, double offset_y) {
@@ -1801,7 +1893,30 @@ public class Quill.DocumentView : Gtk.Box {
         return Json.to_string (b.get_root (), false);
     }
 
-    private async void show_context_menu (double x, double y) {
+    /** The context menu for the keyboard: at the selected object, or else at the caret. */
+    public void show_context_menu_at_caret () {
+        var state = edit_state;
+        if (state == null || pages.length == 0) {
+            return;
+        }
+        double px_per_pt = zoom * 96.0 / 72.0;
+        var at_object = state.object_selected;
+        var index = at_object ? state.object_rect.page : state.caret.page;
+        if (index < 0 || index >= pages.length) {
+            return;
+        }
+        if (!at_object) {
+            scroll_to_caret ();
+        }
+        Graphene.Rect bounds;
+        if (!pages[index].compute_bounds (pages_box, out bounds)) {
+            return;
+        }
+        var r = at_object ? state.object_rect : state.caret;
+        show_context_menu.begin (bounds.origin.x + r.x * px_per_pt, bounds.origin.y + (r.y + r.h) * px_per_pt, false);
+    }
+
+    private async void show_context_menu (double x, double y, bool move_caret = true) {
         if (edit_state == null) {
             return;
         }
@@ -1812,7 +1927,7 @@ public class Quill.DocumentView : Gtk.Box {
             return;
         }
         // A right-click inside the selection keeps it; elsewhere it moves the caret first.
-        if (!has_selection) {
+        if (move_caret && !has_selection) {
             yield run ("caret.set", point_params (page, px, py, false), false);
         }
 
@@ -1874,6 +1989,10 @@ public class Quill.DocumentView : Gtk.Box {
         };
         context_popover.set_parent (pages_box);
         context_popover.pointing_to = { (int) x, (int) y, 1, 1 };
+        // Typing goes on in the document once the menu is gone, unless it opened a dialog.
+        context_popover.closed.connect (() => canvas.grab_focus ());
         context_popover.popup ();
+        // pages_box does not lay out popovers, so ask for the menu's full size here or it shows clipped.
+        context_popover.present ();
     }
 }

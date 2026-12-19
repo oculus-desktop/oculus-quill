@@ -25,12 +25,10 @@ namespace Quill.ReviewDialogs {
     public void restrict_editing (DocumentView view, Gtk.Widget parent) {
         string[] modes = { "readOnly", "comments", "trackedChanges" };
         var mode = new Gtk.DropDown.from_strings ({ _("No changes (read only)"), _("Comments only"), _("Tracked changes only") });
-        mode.update_property (Gtk.AccessibleProperty.LABEL, _("Allowed Editing"), -1);
-        var password = new Gtk.PasswordEntry () { placeholder_text = _("Password (optional)"), show_peek_icon = true };
-        password.update_property (Gtk.AccessibleProperty.LABEL, _("Password"), -1);
+        var password = new Gtk.PasswordEntry () { show_peek_icon = true };
         var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 6);
-        box.append (mode);
-        box.append (password);
+        box.append (InsertDialogs.labelled (_("Allowed editing"), mode));
+        box.append (InsertDialogs.labelled (_("Password (optional)"), password));
 
         var dialog = new OculusCraft.AlertDialog (_("Restrict Editing"),
             _("Limit what readers can change. Stopping protection needs the password, if one is set.")) {
@@ -60,6 +58,7 @@ namespace Quill.ReviewDialogs {
             run_checked.begin (view, parent, "review.restrict", Json.to_string (b.get_root (), false));
         });
         dialog.present (parent);
+        mode.grab_focus ();
     }
 
     private async void run_checked (DocumentView view, Gtk.Widget parent, string command, string params) {

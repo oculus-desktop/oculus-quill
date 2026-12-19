@@ -152,6 +152,11 @@ namespace Quill.StylesDialog {
             edit.begin (view, parent, null);
         });
         var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
+        var hint = new Gtk.Label (_("Ticked styles appear in the style list on the toolbar.")) {
+            halign = Gtk.Align.START, xalign = 0, wrap = true, margin_bottom = 6
+        };
+        hint.add_css_class ("dim-label");
+        box.append (hint);
         box.append (scroll);
         box.append (add);
         panel = new Panel (_("Manage Styles"), box, 520);
@@ -245,6 +250,7 @@ namespace Quill.StylesDialog {
                 make_default.active);
         });
         panel.show_over (parent);
+        form.child_focus (Gtk.DirectionType.TAB_FORWARD);
     }
 
     private string hex_of (Gdk.RGBA c) {

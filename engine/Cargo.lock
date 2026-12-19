@@ -2000,7 +2000,7 @@ dependencies = [
 [[package]]
 name = "oculus-craft-ffi"
 version = "0.1.0"
-source = "git+https://github.com/oculus-desktop/oculus-craft?rev=d52c0e00141cfa7178b5fff5a848e08c1fb71c0c#d52c0e00141cfa7178b5fff5a848e08c1fb71c0c"
+source = "git+https://github.com/oculus-desktop/oculus-craft?rev=19c37186595fcac113729b8454c077d552e12054#19c37186595fcac113729b8454c077d552e12054"
 dependencies = [
  "serde_json",
 ]
@@ -2166,6 +2166,7 @@ dependencies = [
 name = "quill-engine"
 version = "0.1.0"
 dependencies = [
+ "kurbo",
  "oculus-craft-ffi",
  "serde_json",
  "wordcraft-engine",

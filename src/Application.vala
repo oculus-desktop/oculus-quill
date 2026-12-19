@@ -38,7 +38,10 @@ public class Quill.Application : OculusCraft.Application {
         set_accels_for_action ("win.goto-page", { "<Control><Alt>g" });
         set_accels_for_action ("win.update-fields", { "F9" });
         set_accels_for_action ("win.full-screen", { "F11" });
-        set_accels_for_action ("win.focus-mode", { "F10" });
+        // F10 is the main menu's.
+        set_accels_for_action ("win.focus-mode", { "<Control><Shift>f" });
+        set_accels_for_action ("win.select-next-object", { "F4" });
+        set_accels_for_action ("win.select-previous-object", { "<Shift>F4" });
         set_accels_for_action ("win.read-aloud", { "<Control><Alt>r" });
         set_accels_for_action ("win.print", { "<Control>p" });
         set_accels_for_action ("win.navigation", { "F8" });
@@ -56,7 +59,7 @@ public class Quill.Application : OculusCraft.Application {
         set_accels_for_action ("win.align-right", { "<Control>r" });
         set_accels_for_action ("win.align-justify", { "<Control>j" });
         set_accels_for_action ("win.bullets", { "<Control><Shift>l" });
-        set_accels_for_action ("win.numbering", { "<Control><Shift>n" });
+        set_accels_for_action ("win.numbering", { "<Control><Shift>7" });
         set_accels_for_action ("win.indent", { "<Control>m" });
         set_accels_for_action ("win.outdent", { "<Control><Shift>m" });
         set_accels_for_action ("win.preferences", { "<Control>comma" });
