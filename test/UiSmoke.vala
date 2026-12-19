@@ -799,6 +799,22 @@ void test_second_pass () {
     view.double_click_at.begin (0, 150, 20);
     spin (800);
     assert (view.edit_state.story == null);
+    // A double press on a heading's marker folds what is under it.
+    yield_run (view, "caret.docStart", "{}");
+    yield_run (view, "para.heading1", "{}");
+    yield_run (view, "caret.docEnd", "{}");
+    view.press_key (Gdk.Key.Return);
+    view.commit_text ("under the heading");
+    spin (500);
+    yield_run (view, "caret.docStart", "{}");
+    spin (500);
+    var open_height = view.page_sizes[0].height;
+    var at_x = view.edit_state.caret.x - 10;
+    var at_y = view.edit_state.caret.y + 8;
+    view.double_click_at.begin (0, at_x, at_y);
+    assert (wait_until (() => view.page_sizes[0].height < open_height));
+    screenshot_window (win, "outline-folded");
+
     win.activate_action ("view-mode", new Variant.string ("print"));
     spin (800);
 

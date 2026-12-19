@@ -193,7 +193,8 @@ public class Quill.Engine.Session : OculusCraft.EngineSession {
             result.state = EditState.parse (handle.get_state () ?? "");
             // Pages can be resized without changing how many there are: a view or paper change,
             // and also undoing one. So the sizes are compared whenever the document changes.
-            var relayout = command.has_prefix ("view.") || command.has_prefix ("layout.");
+            // Folding in Outline changes the pages without changing the document.
+            var relayout = command.has_prefix ("view.") || command.has_prefix ("layout.") || command.has_prefix ("outline.");
             if (result.state != null && (result.state.pages != known_pages || relayout
                                          || result.state.revision != known_revision)) {
                 var sizes = read_sizes (handle);
