@@ -1408,6 +1408,7 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
         grid.shortcut (_("Find…"), "win.find", null);
         grid.shortcut (_("Find and Replace"), "win.replace", null);
         grid.shortcut (_("Insert Link…"), "win.insert-link", null);
+        grid.shortcut (_("Insert Footnote"), "win.insert-footnote", null);
         grid.shortcut (_("Go to Page…"), "win.goto-page", null);
         grid.shortcut (_("Navigation Pane"), "win.navigation", null);
         grid.shortcut (_("Word Count"), "win.word-count", null);

@@ -32,6 +32,21 @@ namespace Quill.Style {
                 color: mix(@accent_color, @theme_fg_color, 0.55);
             }
 
+            /* The squares of the table size grid. */
+            button.quill-cell {
+                min-width: 16px;
+                min-height: 16px;
+                padding: 0;
+                border: 1px solid #8a8a8a;
+                border-radius: 2px;
+                background: #ffffff;
+            }
+
+            button.quill-cell.picked {
+                border-color: #1d5fb4;
+                background: #a8ccf0;
+            }
+
             .quill-canvas:focus-visible {
                 outline: 2px solid @accent_color;
                 outline-offset: -2px;

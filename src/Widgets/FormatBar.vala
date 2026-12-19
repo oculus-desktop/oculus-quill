@@ -317,7 +317,7 @@ public class Quill.FormatBar : Gtk.Box {
             for (int c = 0; c < GRID_COLUMNS; c++) {
                 var rows = r + 1;
                 var columns = c + 1;
-                var cell = new Gtk.Button () { width_request = 18, height_request = 18, name = "table-%dx%d".printf (rows, columns) };
+                var cell = new Gtk.Button () { css_classes = { "quill-cell" } };
                 cell.update_property (Gtk.AccessibleProperty.LABEL,
                     _("%d rows, %d columns").printf (rows, columns), -1);
                 cell.clicked.connect (() => {
@@ -329,9 +329,9 @@ public class Quill.FormatBar : Gtk.Box {
                     caption.label = _("%d × %d Table").printf (rows, columns);
                     for (int i = 0; i < cells.length; i++) {
                         if (i / GRID_COLUMNS < rows && i % GRID_COLUMNS < columns) {
-                            cells[i].add_css_class ("suggested-action");
+                            cells[i].add_css_class ("picked");
                         } else {
-                            cells[i].remove_css_class ("suggested-action");
+                            cells[i].remove_css_class ("picked");
                         }
                     }
                 });
