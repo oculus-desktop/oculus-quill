@@ -256,9 +256,6 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
         open.activate.connect (on_open);
         add_action (open);
 
-        var open_recent = new SimpleAction ("open-recent", VariantType.STRING);
-        open_recent.activate.connect ((parameter) => open_file (File.new_for_uri (parameter.get_string ())));
-        add_action (open_recent);
 
         // Undo and Redo belong to the document, unless a text field (the find bar) has focus.
         undo_action = new SimpleAction ("undo", null);
@@ -1344,6 +1341,14 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
     public override bool is_dirty { get { return document_view.edit_state != null && document_view.edit_state.dirty; } }
     public override int64 generation { get { return document_view.edit_state != null ? (int64) document_view.edit_state.revision : 0; } }
     public override string? document_path { get { return document_view.edit_state != null ? document_view.edit_state.path : null; } }
+
+    public override string[] openable_extensions { owned get { return OPENABLE; } }
+
+    public override void focus_document () {
+        if (has_document) {
+            document_view.grab_focus_canvas ();
+        }
+    }
     public override string[] writable_extensions { owned get { return WRITABLE; } }
     public override string[] writable_names { owned get { return format_names; } }
     public override string[] format_extensions { owned get { return SAVE_FORMATS; } }

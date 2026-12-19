@@ -29,7 +29,7 @@ public class Quill.FormatBar : Gtk.Box {
     private Gtk.ToggleButton strike_button;
     private Gtk.ToggleButton sub_button;
     private Gtk.ToggleButton super_button;
-    private Gtk.ColorDialogButton color_button;
+    private OculusCraft.ColorSplitButton color_button;
     private OculusCraft.AlignmentGroup alignment_group;
     private const string[] ALIGNMENTS = { "left", "center", "right", "justify" };
     private Gtk.ToggleButton painter_button;
@@ -270,13 +270,6 @@ public class Quill.FormatBar : Gtk.Box {
         alignment_group.show (state.paragraph_align);
         bullets_button.active = state.in_list && state.list_kind == "bullet";
         numbering_button.active = state.in_list && state.list_kind == "number";
-
-        var rgba = Gdk.RGBA ();
-        if (state.color != null && state.color.length == 6 && rgba.parse ("#" + state.color)) {
-            color_button.rgba = rgba;
-        } else {
-            color_button.rgba = Gdk.RGBA () { red = 0, green = 0, blue = 0, alpha = 1 };
-        }
         controls.syncing = false;
     }
 
