@@ -35,7 +35,7 @@ modules:
       # it together with any change to the API the app uses.
       - type: git
         url: https://github.com/oculus-desktop/oculus-craft.git
-        commit: e7192af5823b5ec351a81d69886c149460bdae50
+        commit: 16f5b96b6f7d8e5e1d33667644db019e2a720746
         dest: subprojects/oculus-craft
       # Offline crates and git checkouts for the engine. Regenerate whenever engine/Cargo.lock changes:
       #   flatpak-cargo-generator.py engine/Cargo.lock -o cargo-sources.json
