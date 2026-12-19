@@ -520,6 +520,14 @@ pub unsafe extern "C" fn qe_session_run(session: *mut QeSession, command: *const
     }
     match catch_unwind(AssertUnwindSafe(|| cloud_save::run(&mut q.session, command, &params))) {
         Ok(Ok(value)) => {
+            // A new note takes the caret with it; the way back is just after its reference mark.
+            if matches!(command, "references.footnote" | "references.endnote") {
+                if let Some(back) = q.body_return.take() {
+                    let mut at = back.ordered().0.clone();
+                    at.off += wordcraft_engine::doc::para::OBJ.len_utf8();
+                    q.body_return = Some(wordcraft_engine::Selection::caret(at));
+                }
+            }
             q.slot.succeed(&value);
             QE_OK
         }
@@ -665,7 +673,11 @@ fn state_json(s: &mut Session) -> Value {
         match one.then(|| layout.object(&a, hint)).flatten() {
             Some(h) => {
                 let r = h.bounds();
-                json!({"page": h.page, "x": r.x, "y": r.y, "w": r.w, "h": r.h})
+                let picture = matches!(
+                    s.doc.para_at(&a).and_then(|p| p.object_at(a.off)),
+                    Some(wordcraft_engine::doc::para::InlineObject::Image { .. })
+                );
+                json!({"page": h.page, "x": r.x, "y": r.y, "w": r.w, "h": r.h, "picture": picture})
             }
             None => Value::Null,
         }

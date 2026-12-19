@@ -27,8 +27,28 @@ namespace Quill.ObjectDialogs {
         var height = new Gtk.SpinButton.with_range (0.01, 55, 0.05) { digits = 2, value = drawn.h / 72.0 };
         width.update_property (Gtk.AccessibleProperty.LABEL, _("Width in inches"), -1);
         height.update_property (Gtk.AccessibleProperty.LABEL, _("Height in inches"), -1);
-        width.value_changed.connect (() => size_touched = true);
-        height.value_changed.connect (() => size_touched = true);
+        // A picture keeps its proportions unless told not to, as in Word.
+        var lock_ratio = new Gtk.Switch () {
+            active = view.edit_state.object_is_picture, valign = Gtk.Align.CENTER, halign = Gtk.Align.START
+        };
+        var ratio = drawn.w > 0 && drawn.h > 0 ? drawn.w / drawn.h : 1;
+        var following = false;
+        width.value_changed.connect (() => {
+            size_touched = true;
+            if (lock_ratio.active && !following) {
+                following = true;
+                height.value = width.value / ratio;
+                following = false;
+            }
+        });
+        height.value_changed.connect (() => {
+            size_touched = true;
+            if (lock_ratio.active && !following) {
+                following = true;
+                width.value = height.value * ratio;
+                following = false;
+            }
+        });
 
         var degrees = new Gtk.SpinButton.with_range (0, 359, 1) { value = 0 };
         degrees.update_property (Gtk.AccessibleProperty.LABEL, _("Rotation in degrees"), -1);
@@ -64,6 +84,7 @@ namespace Quill.ObjectDialogs {
         form.section (_("Size"));
         form.row (_("Width (in):"), width);
         form.row (_("Height (in):"), height);
+        form.row (_("Lock aspect ratio:"), lock_ratio);
         form.section (_("Rotation"));
         form.row (_("Angle (°):"), degrees);
         form.row (_("Flip horizontally:"), flip_h);
@@ -145,12 +166,18 @@ namespace Quill.ObjectDialogs {
                      && props.get_object_member ("row").get_boolean_member_with_default ("headerRow", false)
         };
 
+        var column_width = new Gtk.SpinButton.with_range (0.1, 22, 0.1) { digits = 2, value = 1.5 };
+        var width_touched = false;
+        column_width.value_changed.connect (() => width_touched = true);
+
         var form = new Form ();
         form.section (_("Table"));
         form.row (_("Alignment:"), align);
         form.row (_("Text wrapping:"), wrap);
         form.section (_("Row"));
         form.option (header);
+        form.section (_("Column"));
+        form.row (_("Width (in):"), column_width);
 
         var dialog = new Panel (_("Table Properties"), form, 0, _("Apply"));
         dialog.applied.connect (() => {
@@ -161,6 +188,9 @@ namespace Quill.ObjectDialogs {
             b.set_member_name ("headerRow").add_boolean_value (header.active);
             b.end_object ();
             view.run.begin ("table.properties", Json.to_string (b.get_root (), false), false);
+            if (width_touched) {
+                view.run.begin ("table.columnWidth", "{\"width\":%d}".printf ((int) Math.round (column_width.value * 72)), false);
+            }
         });
         dialog.show_over (parent);
         form.child_focus (Gtk.DirectionType.TAB_FORWARD);

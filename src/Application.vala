@@ -36,6 +36,7 @@ public class Quill.Application : OculusCraft.Application {
         set_accels_for_action ("win.insert-page-break", { "<Control>Return" });
         set_accels_for_action ("win.replace", { "<Control>h" });
         set_accels_for_action ("win.goto-page", { "<Control><Alt>g" });
+        set_accels_for_action ("win.insert-footnote", { "<Control><Alt>f" });
         set_accels_for_action ("win.update-fields", { "F9" });
         set_accels_for_action ("win.full-screen", { "F11" });
         // F10 is the main menu's.

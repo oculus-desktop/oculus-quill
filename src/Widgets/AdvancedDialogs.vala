@@ -263,41 +263,94 @@ namespace Quill.AdvancedDialogs {
 
     // --- Version history -------------------------------------------------------------------
 
-    /** Version History: snapshots kept for this session, which can be saved and restored. */
-    public async void version_history (DocumentView view, Gtk.Widget parent) {
-        var result = yield view.run ("file.versions", null, false);
-        var versions = result.ok ? parse_array (result.result) : null;
+    /** Where the saved versions of the document at `path` are kept. */
+    public string versions_directory (string path) {
+        return Path.build_filename (Environment.get_user_data_dir (), "quill", "versions",
+                                    Checksum.compute_for_string (ChecksumType.SHA256, path));
+    }
 
+    private class Version : Object {
+        public string file;
+        public string name;
+        public int64 time;
+    }
+
+    private GenericArray<Version> list_versions (string directory) {
+        var found = new GenericArray<Version> ();
+        try {
+            var dir = Dir.open (directory);
+            string? entry;
+            while ((entry = dir.read_name ()) != null) {
+                var space = entry.index_of_char (' ');
+                if (space < 1 || !entry.has_suffix (".docx")) {
+                    continue;
+                }
+                found.add (new Version () {
+                    file = Path.build_filename (directory, entry),
+                    name = entry.substring (space + 1, entry.length - space - 6),
+                    time = int64.parse (entry.substring (0, space))
+                });
+            }
+        } catch (FileError e) {
+            debug ("no versions: %s", e.message);
+        }
+        found.sort ((a, b) => a.time > b.time ? -1 : (a.time < b.time ? 1 : 0));
+        return found;
+    }
+
+    /** Keeps a copy of the document as it is now, without changing where it is saved. */
+    public async bool save_version (DocumentView view, string name) {
+        var path = view.edit_state.path;
+        if (path == null) {
+            return false;
+        }
+        var directory = versions_directory (path);
+        if (DirUtils.create_with_parents (directory, 0700) != 0) {
+            return false;
+        }
+        var file = Path.build_filename (directory, "%lld %s.docx".printf (
+            get_real_time () / 1000, name.replace ("/", "-")));
+        var b = new Json.Builder ();
+        b.begin_object ().set_member_name ("path").add_string_value (file)
+            .set_member_name ("copy").add_boolean_value (true).end_object ();
+        var result = yield view.run ("file.saveAs", Json.to_string (b.get_root (), false), false);
+        return result.ok;
+    }
+
+    /** Version History: copies kept beside the app's data; one can be opened in a new window. */
+    public async void version_history (DocumentView view, Gtk.Widget parent) {
+        var path = view.edit_state.path;
         var list = new Gtk.ListBox () { selection_mode = Gtk.SelectionMode.SINGLE };
         list.add_css_class ("rich-list");
         list.update_property (Gtk.AccessibleProperty.LABEL, _("Versions"), -1);
-        var indexes = new int[0];
-        void fill (Json.Array? items) {
+        var versions = new GenericArray<Version> ();
+        void fill () {
             Gtk.Widget? child;
             while ((child = list.get_first_child ()) != null) {
                 list.remove (child);
             }
-            indexes = {};
-            if (items == null || items.get_length () == 0) {
-                var none = new Gtk.Label (_("No saved versions yet.")) { margin_top = 24, margin_bottom = 24 };
+            versions = path != null ? list_versions (versions_directory (path)) : new GenericArray<Version> ();
+            if (versions.length == 0) {
+                var none = new Gtk.Label (path != null ? _("No saved versions yet.")
+                                                       : _("Save the document first to keep versions of it.")) {
+                    margin_top = 24, margin_bottom = 24
+                };
                 none.add_css_class ("dim-label");
                 list.append (new Gtk.ListBoxRow () { child = none, selectable = false, activatable = false });
                 return;
             }
-            foreach (var node in items.get_elements ()) {
-                var o = node.get_object ();
+            for (int i = 0; i < versions.length; i++) {
                 var row = new Gtk.Box (Gtk.Orientation.VERTICAL, 2) { margin_top = 4, margin_bottom = 4 };
-                row.append (new Gtk.Label (o.get_string_member_with_default ("label", _("Version"))) {
+                row.append (new Gtk.Label (versions[i].name) { halign = Gtk.Align.START });
+                var when = new Gtk.Label (new DateTime.from_unix_local (versions[i].time / 1000).format ("%x %X")) {
                     halign = Gtk.Align.START
-                });
-                var when = new Gtk.Label (o.get_string_member_with_default ("date", "")) { halign = Gtk.Align.START };
+                };
                 when.add_css_class ("dim-label");
                 row.append (when);
                 list.append (row);
-                indexes += (int) o.get_int_member_with_default ("index", indexes.length);
             }
         }
-        fill (versions);
+        fill ();
 
         var scroller = new Gtk.ScrolledWindow () {
             child = list,
@@ -307,40 +360,32 @@ namespace Quill.AdvancedDialogs {
         };
         var label = new Gtk.Entry () { hexpand = true, placeholder_text = _("Optional") };
         label.update_property (Gtk.AccessibleProperty.LABEL, _("Version name"), -1);
-        var save = new Gtk.Button.with_label (_("Save Version"));
+        var save = new Gtk.Button.with_label (_("Save Version")) { sensitive = path != null };
         var save_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
         save_row.append (new Gtk.Label (_("New version:")) { mnemonic_widget = label });
         save_row.append (label);
         save_row.append (save);
-        var note = new Gtk.Label (_("Versions are kept while this document is open. Restoring one can be undone.")) {
-            halign = Gtk.Align.START,
-            wrap = true,
-            xalign = 0
-        };
-        note.add_css_class ("dim-label");
 
         var body = new Gtk.Box (Gtk.Orientation.VERTICAL, 8);
         body.append (scroller);
         body.append (save_row);
-        body.append (note);
 
-        var panel = new Panel (_("Version History"), body, 460, _("Restore"));
+        var panel = new Panel (_("Version History"), body, 460, _("Open"));
         save.clicked.connect (() => {
             var name = label.text.strip () != "" ? label.text.strip () : _("Version");
-            view.run.begin ("file.versions", object_of ({ "save" }, { name }), false, (obj, res) => {
-                var done = view.run.end (res);
-                if (done.ok) {
-                    fill (parse_array (done.result));
+            save_version.begin (view, name, (obj, res) => {
+                if (save_version.end (res)) {
+                    fill ();
                     label.text = "";
                 }
             });
         });
+        var window = parent as MainWindow;
         panel.applied.connect (() => {
             var row = list.get_selected_row ();
-            if (row != null && row.get_index () < indexes.length) {
-                var b = new Json.Builder ();
-                b.begin_object ().set_member_name ("restore").add_int_value (indexes[row.get_index ()]).end_object ();
-                run_reporting.begin (view, parent, "file.versions", Json.to_string (b.get_root (), false));
+            if (window != null && row != null && row.get_index () < versions.length) {
+                var version = versions[row.get_index ()];
+                window.open_version (File.new_for_path (version.file), _("%s (earlier version)").printf (version.name));
             }
         });
         panel.show_over (parent);

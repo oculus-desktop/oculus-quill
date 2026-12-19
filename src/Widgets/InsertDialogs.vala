@@ -22,6 +22,17 @@ namespace Quill.InsertDialogs {
         return dialog;
     }
 
+    /** Presents `dialog`; once it is answered the keyboard is back in the document. */
+    internal void present_over (OculusCraft.AlertDialog dialog, DocumentView view, Gtk.Widget parent) {
+        dialog.response.connect (() => {
+            Idle.add (() => {
+                view.grab_focus_canvas ();
+                return Source.REMOVE;
+            });
+        });
+        dialog.present (parent);
+    }
+
     /** A field with its name above it: a placeholder alone is gone as soon as something is typed. */
     internal Gtk.Box labelled (string label, Gtk.Widget field) {
         var name = new Gtk.Label (label) { halign = Gtk.Align.START, mnemonic_widget = field };
@@ -69,7 +80,7 @@ namespace Quill.InsertDialogs {
                 view.run.begin ("insert.link", json_object ({ "url", "text" }, { url.text.strip (), text.text }));
             }
         });
-        dialog.present (parent);
+        present_over (dialog, view, parent);
         url.grab_focus ();
     }
 
@@ -92,8 +103,38 @@ namespace Quill.InsertDialogs {
                 view.run.begin ("insert.table", "{\"rows\":%d,\"cols\":%d}".printf ((int) rows.value, (int) columns.value));
             }
         });
-        dialog.present (parent);
+        present_over (dialog, view, parent);
         rows.grab_focus ();
+    }
+
+    /** Split Cells: into how many columns and rows. */
+    public void split_cells (DocumentView view, Gtk.Widget parent) {
+        var columns = new Gtk.SpinButton.with_range (1, 20, 1) { value = 2, activates_default = true };
+        var rows = new Gtk.SpinButton.with_range (1, 50, 1) { value = 1, activates_default = true };
+        var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 6);
+        box.append (labelled (_("Number of columns"), columns));
+        box.append (labelled (_("Number of rows"), rows));
+        var dialog = build (_("Split Cells"), null, _("Split"), box, "quill-insert-table");
+        dialog.response.connect ((response) => {
+            if (response == "ok") {
+                view.run.begin ("table.split", "{\"columns\":%d,\"rows\":%d}".printf ((int) columns.value, (int) rows.value));
+            }
+        });
+        present_over (dialog, view, parent);
+        columns.grab_focus ();
+    }
+
+    public async void cell_shading (DocumentView view, Gtk.Window parent) {
+        var chooser = new Gtk.ColorDialog () { title = _("Cell Shading"), with_alpha = false };
+        try {
+            var colour = yield chooser.choose_rgba (parent, null, null);
+            yield view.run ("table.shading", "{\"color\":\"%s\"}".printf (hex_of (colour)), false);
+        } catch (Error e) {
+            if (!(e is Gtk.DialogError.DISMISSED)) {
+                warning ("Cell shading: %s", e.message);
+            }
+        }
+        view.grab_focus_canvas ();
     }
 
     /** Insert Bookmark: a name. */
@@ -108,25 +149,8 @@ namespace Quill.InsertDialogs {
                 view.run.begin ("insert.bookmark", json_object ({ "name" }, { name.text.strip () }));
             }
         });
-        dialog.present (parent);
+        present_over (dialog, view, parent);
         name.grab_focus ();
-    }
-
-    /** Header or footer text for the document ("insert.header" or "insert.footer"). */
-    public void page_text (DocumentView view, Gtk.Widget parent, bool header) {
-        var text = new Gtk.Entry () {
-            activates_default = true
-        };
-        var dialog = build (header ? _("Header") : _("Footer"),
-            header ? _("Shown at the top of every page.") : _("Shown at the bottom of every page."),
-            _("Apply"), labelled (header ? _("Header text") : _("Footer text"), text), "document-page-setup");
-        dialog.response.connect ((response) => {
-            if (response == "ok") {
-                view.run.begin (header ? "insert.header" : "insert.footer", json_object ({ "text" }, { text.text }));
-            }
-        });
-        dialog.present (parent);
-        text.grab_focus ();
     }
 
     private const string[] SYMBOLS = {
@@ -191,24 +215,6 @@ namespace Quill.InsertDialogs {
         }
     }
 
-    /** Footnote or endnote: the note's text. */
-    public void note (DocumentView view, Gtk.Widget parent, bool endnote) {
-        var text = new Gtk.Entry () {
-            activates_default = true
-        };
-        var dialog = build (endnote ? _("Insert Endnote") : _("Insert Footnote"), null, _("Insert"),
-                           labelled (endnote ? _("Endnote text") : _("Footnote text"), text),
-                           "quill-insert-footnote");
-        dialog.response.connect ((response) => {
-            if (response == "ok") {
-                view.run.begin (endnote ? "references.endnote" : "references.footnote",
-                    json_object ({ "text" }, { text.text }));
-            }
-        });
-        dialog.present (parent);
-        text.grab_focus ();
-    }
-
     /** Table of Contents: depth and title; inserting again replaces an existing table. */
     public void table_of_contents (DocumentView view, Gtk.Widget parent) {
         var levels = new Gtk.SpinButton.with_range (1, 9, 1) { value = 3 };
@@ -236,7 +242,7 @@ namespace Quill.InsertDialogs {
                 view.run.begin ("references.toc", Json.to_string (b.get_root (), false));
             }
         });
-        dialog.present (parent);
+        present_over (dialog, view, parent);
         title.grab_focus ();
     }
 
@@ -255,7 +261,7 @@ namespace Quill.InsertDialogs {
                     json_object ({ "label", "text" }, { labels[label.selected], text.text }));
             }
         });
-        dialog.present (parent);
+        present_over (dialog, view, parent);
         text.grab_focus ();
     }
 
@@ -293,7 +299,7 @@ namespace Quill.InsertDialogs {
             b.end_object ();
             view.run.begin ("insert.equation", Json.to_string (b.get_root (), false));
         });
-        dialog.present (parent);
+        present_over (dialog, view, parent);
         text.grab_focus ();
     }
 
@@ -322,7 +328,7 @@ namespace Quill.InsertDialogs {
                 view.run.begin ("insert.textBox", Json.to_string (b.get_root (), false));
             }
         });
-        dialog.present (parent);
+        present_over (dialog, view, parent);
         text.grab_focus ();
     }
 
@@ -370,7 +376,7 @@ namespace Quill.InsertDialogs {
                 view.run.begin ("insert.shape", Json.to_string (b.get_root (), false));
             }
         });
-        dialog.present (parent);
+        present_over (dialog, view, parent);
         kind.grab_focus ();
     }
 
@@ -433,7 +439,7 @@ namespace Quill.InsertDialogs {
             b.end_array ().end_object ().end_object ();
             view.run.begin ("insert.chart", Json.to_string (b.get_root (), false));
         });
-        dialog.present (parent);
+        present_over (dialog, view, parent);
         type.grab_focus ();
     }
 
@@ -503,7 +509,7 @@ namespace Quill.InsertDialogs {
                 kinds[kind.selected], author.text.strip (), title.text.strip (), year.text.strip (),
                 publisher.text.strip (), url.text.strip (), pages.text.strip ());
         });
-        dialog.present (parent);
+        present_over (dialog, view, parent);
         which.grab_focus ();
     }
 
@@ -557,7 +563,7 @@ namespace Quill.InsertDialogs {
             b.set_member_name ("all").add_boolean_value (all.active).end_object ();
             view.run.begin ("references.markEntry", Json.to_string (b.get_root (), false));
         });
-        dialog.present (parent);
+        present_over (dialog, view, parent);
         entry.grab_focus ();
     }
 
@@ -578,7 +584,7 @@ namespace Quill.InsertDialogs {
                     kind.selected == 0 ? "indented" : "runIn", (int) columns.value));
             }
         });
-        dialog.present (parent);
+        present_over (dialog, view, parent);
         kind.grab_focus ();
     }
 
@@ -586,7 +592,11 @@ namespace Quill.InsertDialogs {
     public void cross_reference (DocumentView view, Gtk.Widget parent) {
         string[] types = { "heading", "bookmark", "figure", "table", "equation" };
         var to = new Gtk.DropDown.from_strings ({ _("Heading"), _("Bookmark"), _("Figure"), _("Table"), _("Equation") });
-        var target = new Gtk.Entry () { placeholder_text = _("Heading text, name or number"), activates_default = true };
+        var names = new Gtk.StringList (null);
+        var target = new Gtk.DropDown (names, null) { enable_search = true,
+            expression = new Gtk.PropertyExpression (typeof (Gtk.StringObject), null, "string") };
+        ulong listed = to.notify["selected"].connect (() => list_targets.begin (view, types[to.selected], names));
+        list_targets.begin (view, types[0], names);
         string[] shows = { "text", "page", "number", "aboveBelow" };
         var show = new Gtk.DropDown.from_strings ({ _("Text"), _("Page Number"), _("Number"), _("Above/Below") });
         var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 6);
@@ -595,15 +605,34 @@ namespace Quill.InsertDialogs {
         box.append (labelled (_("Insert reference to"), show));
         var dialog = build (_("Cross-reference"), null, _("Insert"), box, "go-jump");
         dialog.response.connect ((response) => {
-            if (response == "ok" && target.text.strip () != "") {
+            var chosen = target.selected_item as Gtk.StringObject;
+            to.disconnect (listed);
+            if (response == "ok" && chosen != null) {
                 view.run.begin ("insert.crossReference", "{\"to\":\"%s\",\"target\":%s,\"show\":\"%s\"}".printf (
                     types[to.selected],
-                    Json.to_string (new Json.Node.alloc ().init_string (target.text.strip ()), false),
+                    Json.to_string (new Json.Node.alloc ().init_string (chosen.string), false),
                     shows[show.selected]));
             }
         });
-        dialog.present (parent);
-        target.grab_focus ();
+        present_over (dialog, view, parent);
+        to.grab_focus ();
+    }
+
+    private async void list_targets (DocumentView view, string type, Gtk.StringList names) {
+        var result = yield view.run ("insert.crossReference", "{\"to\":\"%s\"}".printf (type), false);
+        string[] found = {};
+        if (result.ok && result.result != null) {
+            try {
+                var parser = new Json.Parser ();
+                parser.load_from_data (result.result);
+                foreach (var node in parser.get_root ().get_array ().get_elements ()) {
+                    found += node.get_string ();
+                }
+            } catch (Error e) {
+                debug ("bad targets: %s", e.message);
+            }
+        }
+        names.splice (0, names.get_n_items (), found);
     }
 
     private WordArtStyle[] word_art_styles () {

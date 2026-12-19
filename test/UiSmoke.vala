@@ -646,6 +646,113 @@ void test_leave_header () {
     win.force_close ();
 }
 
+/** Answers the dialog over `win` with its confirm button and waits for the keyboard to come back. */
+void confirm_and_expect_focus (Quill.MainWindow win) {
+    var dialog = wait_dialog (win) as Gtk.Dialog;
+    dialog.response (1);
+    assert (wait_until (() => win.focus_widget is Quill.TextCanvas));
+}
+
+void test_menu_parity () {
+    var win = blank_window ();
+    var view = win.document_view;
+
+    // Page layout presets and footnotes need no dialog.
+    win.activate_action ("margins", new Variant.string ("narrow"));
+    assert (wait_until (() => view.edit_state.margin_left == 36));
+    view.commit_text ("Title");
+    spin (300);
+    win.activate_action ("insert-footnote", null);
+    assert (wait_until (() => view.edit_state.story == "footnote"));
+    yield_run (view, "quill.leaveStory", "{}");
+
+    // Answering a dialog hands the keyboard back to the document.
+    win.activate_action ("insert-table", null);
+    confirm_and_expect_focus (win);
+    assert (wait_until (() => view.edit_state.in_table));
+    win.activate_action ("split-cells", null);
+    confirm_and_expect_focus (win);
+    win.activate_action ("goto-page", null);
+    confirm_and_expect_focus (win);
+
+    // A new comment is shown where it can be read.
+    yield_run (view, "caret.docStart", "{}");
+    win.activate_action ("new-comment", null);
+    var dialog = wait_dialog (win) as Gtk.Dialog;
+    var entry = find_type (dialog, typeof (Gtk.Entry)) as Gtk.Entry;
+    entry.text = "Check this";
+    dialog.response (1);
+    var split = find_type (win, typeof (Adw.OverlaySplitView)) as Adw.OverlaySplitView;
+    assert (wait_until (() => split.show_sidebar));
+    spin (1500);
+    screenshot_window (win, "menu-parity");
+    win.force_close ();
+}
+
+void test_document_tools () {
+    var win = blank_window ();
+    var view = win.document_view;
+    view.commit_text ("Heading one");
+    assert (wait_until (() => view.word_count == 2));
+
+    // The footer is edited on the page, and a page number can read "Page X of Y".
+    win.activate_action ("insert-footer", null);
+    assert (wait_until (() => view.edit_state.story == "footer"));
+    view.press_key (Gdk.Key.Escape);
+    assert (wait_until (() => view.edit_state.story == null));
+    win.activate_action ("insert-page-x-of-y", null);
+    spin (800);
+
+    // Leaving a footnote goes back to where it was made, not to the start.
+    var before = view.edit_state.accessible_caret;
+    win.activate_action ("insert-footnote", null);
+    assert (wait_until (() => view.edit_state.story == "footnote"));
+    view.press_key (Gdk.Key.Escape);
+    assert (wait_until (() => view.edit_state.story == null));
+    assert (before > 0 && view.edit_state.accessible_caret == before);
+
+    // A version of a saved document is still there for the next window.
+    var path = Path.build_filename (Environment.get_tmp_dir (), "quill-versions-%lld.docx".printf (get_real_time ()));
+    yield_run (view, "file.saveAs", "{\"path\":\"%s\"}".printf (path));
+    var done = false;
+    Quill.AdvancedDialogs.save_version.begin (view, "First", (obj, res) => {
+        assert (Quill.AdvancedDialogs.save_version.end (res));
+        done = true;
+    });
+    assert (wait_until (() => done));
+    try {
+        var dir = Dir.open (Quill.AdvancedDialogs.versions_directory (path));
+        assert (dir.read_name ().has_suffix (" First.docx"));
+    } catch (FileError e) {
+        assert_not_reached ();
+    }
+    assert (view.edit_state.path == path);
+    screenshot_window (win, "document-tools");
+    FileUtils.remove (path);
+    win.force_close ();
+}
+
+void test_column_drag () {
+    var win = blank_window ();
+    var view = win.document_view;
+    yield_run (view, "insert.table", "{\"rows\":2,\"cols\":2}");
+    spin (500);
+    // The border between the two columns of a table across a Letter page with 1 in margins.
+    var revision = view.edit_state.revision;
+    var x = view.edit_state.caret.x;
+    var y = view.edit_state.caret.y + 5;
+    var probe = "{\"page\":0,\"x\":306,\"y\":%d,\"toX\":306,\"toY\":%d}".printf ((int) y, (int) y);
+    yield_run (view, "table.resizeDrag", probe);
+    // Asking where a border is changes nothing.
+    assert (view.edit_state.revision == revision);
+    yield_run (view, "table.resizeDrag", "{\"page\":0,\"x\":306,\"y\":%d,\"toX\":200,\"toY\":%d}".printf ((int) y, (int) y));
+    assert (view.edit_state.revision != revision);
+    assert (x > 0);
+    spin (500);
+    screenshot_window (win, "column-drag");
+    win.force_close ();
+}
+
 void screenshot_window (Gtk.Window window, string name) {
     spin (300);
     screenshot (window, name);
@@ -1277,6 +1384,9 @@ int main (string[] args) {
     Test.add_func ("/ui/data-loss", test_data_loss);
     Test.add_func ("/ui/selection-visible", test_selection_visible);
     Test.add_func ("/ui/leave-header", test_leave_header);
+    Test.add_func ("/ui/menu-parity", test_menu_parity);
+    Test.add_func ("/ui/document-tools", test_document_tools);
+    Test.add_func ("/ui/column-drag", test_column_drag);
     Test.add_func ("/ui/new-document", test_new_document);
     Test.add_func ("/ui/ruler", test_ruler);
     Test.add_func ("/ui/split-views", test_split_views);

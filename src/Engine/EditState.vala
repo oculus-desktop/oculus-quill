@@ -80,6 +80,7 @@ public class Quill.Engine.EditState : Object {
     public bool object_selected { get; private set; }
     /** The selected object's bounds on its page; meaningful when `object_selected`. */
     public Rect object_rect { get; private set; }
+    public bool object_is_picture { get; private set; }
 
     /** Parses the engine's state JSON; null if it is malformed. */
     public static EditState? parse (string json) {
@@ -162,6 +163,7 @@ public class Quill.Engine.EditState : Object {
         if (o.has_member ("object") && o.get_member ("object").get_node_type () == Json.NodeType.OBJECT) {
             var r = o.get_object_member ("object");
             s.object_selected = true;
+            s.object_is_picture = r.get_boolean_member_with_default ("picture", false);
             s.object_rect = Rect () {
                 page = (int) r.get_int_member_with_default ("page", 0),
                 x = r.get_double_member_with_default ("x", 0),

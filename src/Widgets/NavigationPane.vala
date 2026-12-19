@@ -151,7 +151,7 @@ public class Quill.NavigationPane : Gtk.Box {
             return;
         }
         if (blocks[i] >= 0) {
-            view.run.begin ("quill.gotoBlock", "{\"block\":%lld}".printf (blocks[i]));
+            view.go_to_heading (blocks[i]);
         } else {
             var b = new Json.Builder ();
             b.begin_object ().set_member_name ("bookmark").add_string_value (bookmarks[i]).end_object ();
@@ -209,6 +209,12 @@ public class Quill.NavigationPane : Gtk.Box {
             remove.add_css_class ("flat");
             remove.update_property (Gtk.AccessibleProperty.LABEL, _("Delete Comment"), -1);
             remove.clicked.connect (() => view.run.begin ("review.deleteComment", "{\"id\":%lld}".printf (id), false));
+            var replying = c.has_member ("parent") && !c.get_null_member ("parent");
+            if (replying) {
+                column.margin_start = 18;
+            } else {
+                column.append (reply_button (id));
+            }
             var entry = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
             if (resolved) {
                 entry.add_css_class ("dim-label");
@@ -219,6 +225,24 @@ public class Quill.NavigationPane : Gtk.Box {
             comment_list.append (entry);
         }
         comment_stack.visible_child_name = items.get_length () > 0 ? "list" : "empty";
+    }
+
+    private Gtk.Widget reply_button (int64 id) {
+        var text = new Gtk.Entry () { placeholder_text = _("Reply"), activates_default = false };
+        text.update_property (Gtk.AccessibleProperty.LABEL, _("Reply"), -1);
+        var popover = new Gtk.Popover () { child = text };
+        text.activate.connect (() => {
+            if (text.text.strip () != "") {
+                var b = new Json.Builder ();
+                b.begin_object ().set_member_name ("id").add_int_value (id)
+                    .set_member_name ("text").add_string_value (text.text.strip ()).end_object ();
+                view.run.begin ("review.reply", Json.to_string (b.get_root (), false), false);
+                popover.popdown ();
+            }
+        });
+        var button = new Gtk.MenuButton () { label = _("Reply"), popover = popover, halign = Gtk.Align.START };
+        button.add_css_class ("flat");
+        return button;
     }
 
     // ---- Mail merge -----------------------------------------------------------------------------

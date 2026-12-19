@@ -92,6 +92,39 @@ namespace Quill.ReviewDialogs {
         }
     }
 
+    /** Document Properties: what the file says about itself. */
+    public async void document_properties (DocumentView view, Gtk.Widget parent) {
+        var result = yield view.run ("file.properties", "{}", false);
+        var current = object_of (result.result);
+        if (current == null) {
+            return;
+        }
+        string[] read = { "title", "subject", "creator", "keywords" };
+        string[] write = { "title", "subject", "author", "keywords" };
+        string[] labels = { _("Title:"), _("Subject:"), _("Author:"), _("Keywords:") };
+        var form = new OculusCraft.Form ();
+        Gtk.Entry[] entries = {};
+        for (int i = 0; i < read.length; i++) {
+            var entry = new Gtk.Entry () {
+                text = current.get_string_member_with_default (read[i], ""), hexpand = true, activates_default = true
+            };
+            form.row (labels[i], entry);
+            entries += entry;
+        }
+        var panel = new OculusCraft.Panel (_("Document Properties"), form, 420, _("Apply"));
+        panel.applied.connect (() => {
+            var b = new Json.Builder ();
+            b.begin_object ();
+            for (int i = 0; i < write.length; i++) {
+                b.set_member_name (write[i]).add_string_value (entries[i].text);
+            }
+            b.end_object ();
+            view.run.begin ("file.properties", Json.to_string (b.get_root (), false), false);
+        });
+        panel.show_over (parent);
+        entries[0].grab_focus ();
+    }
+
     /** Check Accessibility: what would trip up a reader using assistive technology. */
     public async void accessibility (DocumentView view, Gtk.Widget parent) {
         var result = yield view.run ("file.accessibility", null, false);
@@ -117,6 +150,10 @@ namespace Quill.ReviewDialogs {
                 col.append (text);
                 col.append (sub);
                 var fix = issue.get_string_member_with_default ("fix", "");
+                // The engine names its own command; say where to do it here.
+                if (fix.contains ("file.properties")) {
+                    fix = _("Set a title in Document Properties, in the main menu.");
+                }
                 if (fix != "") {
                     col.append (new Gtk.Label (fix) { halign = Gtk.Align.START, xalign = 0, wrap = true });
                 }

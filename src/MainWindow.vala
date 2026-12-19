@@ -50,6 +50,7 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
     private SimpleAction save_action;
     private SimpleAction save_as_action;
     private SimpleAction export_action;
+    private SimpleAction print_action;
     private OculusCraft.Recovery.Entry? pending_recovery = null;
 
     /** Extensions the engine can write. Anything else (a legacy .doc, say) is saved under a new name. */
@@ -238,7 +239,7 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
         save_as_action.activate.connect (() => save_as.begin ());
         add_action (save_as_action);
 
-        var print_action = new SimpleAction ("print", null);
+        print_action = new SimpleAction ("print", null);
         print_action.activate.connect (() => print_document.begin ());
         add_action (print_action);
         export_action = new SimpleAction ("export-pdf", null);
@@ -247,6 +248,7 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
         save_action.set_enabled (false);
         save_as_action.set_enabled (false);
         export_action.set_enabled (false);
+        print_action.set_enabled (false);
 
         var about = new SimpleAction ("about", null);
         about.activate.connect (show_about);
@@ -316,10 +318,10 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
         insert_picture.activate.connect (() => InsertDialogs.picture.begin (document_view, this));
         add_action (insert_picture);
         var insert_header = new SimpleAction ("insert-header", null);
-        insert_header.activate.connect (() => InsertDialogs.page_text (document_view, this, true));
+        insert_header.activate.connect (() => edit_story.begin ("insert.editHeader"));
         add_action (insert_header);
         var insert_footer = new SimpleAction ("insert-footer", null);
-        insert_footer.activate.connect (() => InsertDialogs.page_text (document_view, this, false));
+        insert_footer.activate.connect (() => edit_story.begin ("insert.editFooter"));
         add_action (insert_footer);
         var page_break = new SimpleAction ("insert-page-break", null);
         page_break.activate.connect (() => document_view.run.begin ("insert.pageBreak"));
@@ -328,6 +330,13 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
         page_number.activate.connect (() =>
             document_view.run.begin ("insert.pageNumber", "{\"position\":\"bottom\",\"align\":\"center\"}"));
         add_action (page_number);
+        var page_of = new SimpleAction ("insert-page-x-of-y", null);
+        page_of.activate.connect (() => document_view.run.begin ("insert.pageNumber",
+            "{\"position\":\"bottom\",\"align\":\"center\",\"format\":\"x of y\"}"));
+        add_action (page_of);
+        var properties = new SimpleAction ("document-properties", null);
+        properties.activate.connect (() => ReviewDialogs.document_properties.begin (document_view, this));
+        add_action (properties);
 
         var replace = new SimpleAction ("replace", null);
         replace.activate.connect (() => document_view.show_find (true));
@@ -400,6 +409,7 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
                 if (known[i] == mode) {
                     view_mode.set_state (value);
                     reading = mode == "read";
+                    document_view.show_layout (mode);
                     update_format_bar ();
                     document_view.run.begin (commands[i], null, false);
                 }
@@ -414,7 +424,11 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
             update_format_bar ();
             fullscreened = value.get_boolean ();
             if (focused) {
-                document_view.grab_focus_canvas ();
+                // After the menu that chose it has closed, or Escape would not arrive.
+                Idle.add (() => {
+                    document_view.grab_focus_canvas ();
+                    return Source.REMOVE;
+                });
                 focus_hint = new Adw.Toast (_("Press Escape to leave Focus Mode"));
                 toast_overlay.add_toast (focus_hint);
             } else if (focus_hint != null) {
@@ -493,6 +507,16 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
         var combine_action = new SimpleAction ("combine", null);
         combine_action.activate.connect (() => ReviewDialogs.compare.begin (document_view, this, true));
         add_action (combine_action);
+        var split_cells = new SimpleAction ("split-cells", null);
+        split_cells.activate.connect (() => InsertDialogs.split_cells (document_view, this));
+        add_action (split_cells);
+        var cell_shading = new SimpleAction ("cell-shading", null);
+        cell_shading.activate.connect (() => InsertDialogs.cell_shading.begin (document_view, this));
+        add_action (cell_shading);
+        var margins = new SimpleAction ("margins", VariantType.STRING);
+        margins.activate.connect ((value) =>
+            document_view.run.begin ("layout.margins", "{\"preset\":\"%s\"}".printf (value.get_string ())));
+        add_action (margins);
         var table_properties = new SimpleAction ("table-properties", null);
         table_properties.activate.connect (() => ObjectDialogs.table_properties.begin (document_view, this));
         add_action (table_properties);
@@ -526,11 +550,12 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
         var read_speed = new SimpleAction ("read-aloud-speed", VariantType.STRING);
         read_speed.activate.connect ((value) => read_aloud.set_speed.begin (double.parse (value.get_string ())));
         add_action (read_speed);
+        // As in Word and Writer: the note is inserted at once and typed on the page.
         var footnote = new SimpleAction ("insert-footnote", null);
-        footnote.activate.connect (() => InsertDialogs.note (document_view, this, false));
+        footnote.activate.connect (() => insert_note.begin ("references.footnote"));
         add_action (footnote);
         var endnote = new SimpleAction ("insert-endnote", null);
-        endnote.activate.connect (() => InsertDialogs.note (document_view, this, true));
+        endnote.activate.connect (() => insert_note.begin ("references.endnote"));
         add_action (endnote);
         var toc = new SimpleAction ("insert-toc", null);
         toc.activate.connect (() => InsertDialogs.table_of_contents (document_view, this));
@@ -605,8 +630,29 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
         return Json.to_string (b.get_root (), false);
     }
 
+    /** New comments and tracked changes carry the user's name, not the engine's placeholder. */
+    private void sign_document () {
+        var author = Environment.get_real_name ();
+        if (author == "" || author == "Unknown") {
+            author = Environment.get_user_name ();
+        }
+        var b = new Json.Builder ();
+        b.begin_object ().set_member_name ("name").add_string_value (author).end_object ();
+        document_view.run.begin ("file.setAuthor", Json.to_string (b.get_root (), false), false);
+    }
+
     private string display_name () {
         return document_name != "" ? document_name : _("Untitled Document");
+    }
+
+    private async void edit_story (string command) {
+        yield document_view.run (command, "{}");
+        document_view.grab_focus_canvas ();
+    }
+
+    private async void insert_note (string command) {
+        yield document_view.run (command, "{}");
+        document_view.grab_focus_canvas ();
     }
 
     private void add_review_action (string name, string engine_command) {
@@ -629,11 +675,19 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
             if (response == "add" && text.text.strip () != "") {
                 var b = new Json.Builder ();
                 b.begin_object ().set_member_name ("text").add_string_value (text.text.strip ()).end_object ();
-                document_view.run.begin ("review.newComment", Json.to_string (b.get_root (), false), false);
+                add_comment.begin (Json.to_string (b.get_root (), false));
             }
         });
-        dialog.present (this);
+        InsertDialogs.present_over (dialog, document_view, this);
         text.grab_focus ();
+    }
+
+    // The pane opens so the new comment can be read where it is.
+    private async void add_comment (string parameters) {
+        var result = yield document_view.run ("review.newComment", parameters, false);
+        if (result.ok) {
+            show_comments_tab ();
+        }
     }
 
     private void add_engine_action (string name, string engine_command) {
@@ -704,7 +758,6 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
         view.append_section (null, guides);
 
         var format = new Menu ();
-        format.append (_("Page Setup…"), "win.page-setup");
         format.append (_("Design…"), "win.design");
         format.append (_("Manage Styles…"), "win.manage-styles");
         format.append (_("Format Object…"), "win.format-object");
@@ -795,12 +848,27 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
         review.append (_("Inspect Document…"), "win.inspect-document");
         view_section.append_submenu (_("Review"), review);
 
+        // Page layout is one level up, no deeper than in Word's or Writer's menus.
+        var layout = new Menu ();
+        var margin_menu = new Menu ();
+        string[] preset_ids = { "normal", "narrow", "moderate", "wide" };
+        string[] preset_names = { _("Normal (1 in)"), _("Narrow (0.5 in)"), _("Moderate"), _("Wide") };
+        for (int i = 0; i < preset_ids.length; i++) {
+            var item = new MenuItem (preset_names[i], null);
+            item.set_action_and_target_value ("win.margins", new Variant.string (preset_ids[i]));
+            margin_menu.append_item (item);
+        }
+        layout.append_submenu (_("Margins"), margin_menu);
+        layout.append (_("Page Setup…"), "win.page-setup");
+        menu.append_section (null, layout);
+
         var file_section = new Menu ();
         file_section.append (_("New from Template…"), "win.new-from-template");
         file_section.append (_("Save As…"), "win.save-as");
         file_section.append (_("Export to PDF…"), "win.export-pdf");
         file_section.append (_("Print…"), "win.print");
         file_section.append (_("Version History…"), "win.version-history");
+        file_section.append (_("Document Properties…"), "win.document-properties");
         file_section.append (_("Encrypt with Password…"), "win.encrypt");
         recent_section = new Menu ();
         file_section.append_submenu (_("Open Recent"), recent_section);
@@ -892,7 +960,7 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
                      yield make_preview ("letter"));
         chooser.add ("resume", _("Résumé"), _("A one-page résumé with headings for experience and education"),
                      yield make_preview ("resume"));
-        chooser.add ("report", _("Report"), _("A report with a title, headings and a table of contents"),
+        chooser.add ("report", _("Report"), _("A report with a title and headings"),
                      yield make_preview ("report"));
         chooser.add ("sample", _("Sample Document"), _("A tour of the formatting Quill offers"),
                      yield make_preview ("sample"));
@@ -951,6 +1019,7 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
                 return;
             }
             apply_open_zoom ();
+            sign_document ();
             loaded (_("Untitled Document"));
         });
     }
@@ -1092,7 +1161,12 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
         }
 
         apply_open_zoom ();
-        if (pending_recovery != null) {
+        sign_document ();
+        if (version_name != null) {
+            // An earlier version is a copy to look at: Save asks where to keep it.
+            loaded (version_name, true);
+            version_name = null;
+        } else if (pending_recovery != null) {
             loaded (pending_recovery.name, true);
             pending_recovery = null;
         } else {
@@ -1113,6 +1187,7 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
         save_action.set_enabled (state != null);
         save_as_action.set_enabled (state != null);
         export_action.set_enabled (state != null);
+        print_action.set_enabled (state != null);
         format_object_action.set_enabled (state != null && state.object_selected);
         update_title ();
     }
@@ -1152,7 +1227,8 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
                 document_view.go_to_page ((int) spin.value);
             }
         });
-        dialog.present (this);
+        InsertDialogs.present_over (dialog, document_view, this);
+        spin.grab_focus ();
     }
 
     /** Forgets the formatting saved with Set As Default: new documents use the built-in formatting again. */
@@ -1409,6 +1485,16 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
     }
 
     /** Opens a document left behind by a session that did not finish; Save asks where to keep it. */
+    private string? version_name = null;
+
+    /** Opens a saved earlier version in a window of its own. */
+    public void open_version (File file, string name) {
+        var window = new MainWindow (application);
+        window.version_name = name;
+        window.present ();
+        window.load_document.begin (file);
+    }
+
     public override void recover (OculusCraft.Recovery.Entry entry) {
         pending_recovery = entry;
         base.recover (entry);
