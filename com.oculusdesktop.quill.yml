@@ -46,4 +46,4 @@ modules:
       # assets/ directory of the pinned WordCraft checkout (same rev as engine/Cargo.toml).
       - type: shell
         commands:
-          - ln -sfn ../flatpak-cargo/git/wordcraft-f955793/assets cargo/assets
+          - ln -sfn ../flatpak-cargo/git/wordcraft-6f340f0/assets cargo/assets
