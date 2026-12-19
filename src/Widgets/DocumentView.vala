@@ -722,7 +722,8 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
         // taking it would make the welcome screen count as holding one.
         if (result.state != null && edit_state != null) {
             apply_state (result.state, result.sizes, reveal);
-            if (result.ok && (command.has_prefix ("view.") || command.has_prefix ("layout."))) {
+            if (result.ok && (command.has_prefix ("view.") || command.has_prefix ("layout.")
+                              || command.has_prefix ("outline."))) {
                 // Neither changes the revision, but both change what the pages look like.
                 foreach (var page in pages) {
                     page.release ();
