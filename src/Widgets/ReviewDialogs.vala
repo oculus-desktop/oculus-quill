@@ -150,9 +150,25 @@ namespace Quill.ReviewDialogs {
                 col.append (text);
                 col.append (sub);
                 var fix = issue.get_string_member_with_default ("fix", "");
-                // The engine names its own command; say where to do it here.
-                if (fix.contains ("file.properties")) {
-                    fix = _("Set a title in Document Properties, in the main menu.");
+                // The engine's advice names its own commands and panes; say where to do it here.
+                switch (issue.get_string_member_with_default ("rule", "")) {
+                    case "docTitle":
+                        fix = _("Set a title in Document Properties, in the main menu.");
+                        break;
+                    case "tableAltText":
+                        fix = _("Add a title or description in Table Properties, in the Table menu.");
+                        break;
+                    case "altText":
+                        fix = _("Right-click it, choose Format Object, then describe it or mark it decorative.");
+                        break;
+                    case "floating":
+                        fix = _("Set its wrapping to In Line with Text in Format Object.");
+                        break;
+                    case "blankParagraphs":
+                        fix = _("Use space before or after in the Paragraph dialog, or a page break.");
+                        break;
+                    default:
+                        break;
                 }
                 if (fix != "") {
                     col.append (new Gtk.Label (fix) { halign = Gtk.Align.START, xalign = 0, wrap = true });

@@ -22,6 +22,31 @@ namespace Quill.InsertDialogs {
         return dialog;
     }
 
+    /**
+     * Enter anywhere in `body` takes what is typed and presses the dialog's default button, at once:
+     * a spin button on its own uses the first Enter only to read its number.
+     */
+    internal void enter_confirms (Gtk.Widget body) {
+        var keys = new Gtk.EventControllerKey () { propagation_phase = Gtk.PropagationPhase.CAPTURE };
+        keys.key_pressed.connect ((keyval) => {
+            if (keyval != Gdk.Key.Return && keyval != Gdk.Key.KP_Enter) {
+                return false;
+            }
+            var root = body.get_root () as Gtk.Window;
+            var focus = root != null ? root.focus_widget : null;
+            if (focus == null || focus.get_ancestor (typeof (Gtk.Popover)) != null
+                || (focus is Gtk.Button && focus.get_ancestor (typeof (Gtk.DropDown)) == null)) {
+                return false;
+            }
+            var spin = focus as Gtk.SpinButton ?? focus.get_ancestor (typeof (Gtk.SpinButton)) as Gtk.SpinButton;
+            if (spin != null) {
+                spin.update ();
+            }
+            return root.default_widget != null && root.default_widget.activate ();
+        });
+        body.add_controller (keys);
+    }
+
     /** Presents `dialog`; once it is answered the keyboard is back in the document. */
     internal void present_over (OculusCraft.AlertDialog dialog, DocumentView view, Gtk.Widget parent) {
         dialog.response.connect (() => {
@@ -97,6 +122,7 @@ namespace Quill.InsertDialogs {
         grid.attach (new Gtk.Label (_("Columns")) { halign = Gtk.Align.START }, 0, 1);
         grid.attach (columns, 1, 1);
 
+        enter_confirms (grid);
         var dialog = build (_("Insert Table"), null, _("Insert"), grid, "quill-insert-table");
         dialog.response.connect ((response) => {
             if (response == "ok") {
@@ -114,6 +140,7 @@ namespace Quill.InsertDialogs {
         var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 6);
         box.append (labelled (_("Number of columns"), columns));
         box.append (labelled (_("Number of rows"), rows));
+        enter_confirms (box);
         var dialog = build (_("Split Cells"), null, _("Split"), box, "quill-insert-table");
         dialog.response.connect ((response) => {
             if (response == "ok") {

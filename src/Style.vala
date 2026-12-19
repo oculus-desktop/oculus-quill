@@ -32,6 +32,27 @@ namespace Quill.Style {
                 color: mix(@accent_color, @theme_fg_color, 0.55);
             }
 
+            /* The header bar's popover colour would otherwise make disabled entries look usable. */
+            window.oculus-brand headerbar popover modelbutton:disabled {
+                opacity: 0.45;
+            }
+
+            button.quill-swatch {
+                min-width: 18px;
+                min-height: 18px;
+                padding: 0;
+                border: 1px solid #8a8a8a;
+                border-radius: 3px;
+            }
+
+            button.quill-swatch-D9D9D9 { background: #d9d9d9; }
+            button.quill-swatch-BDD7EE { background: #bdd7ee; }
+            button.quill-swatch-C6EFCE { background: #c6efce; }
+            button.quill-swatch-FFF2CC { background: #fff2cc; }
+            button.quill-swatch-F8CBAD { background: #f8cbad; }
+            button.quill-swatch-E2D0F0 { background: #e2d0f0; }
+            button.quill-swatch-none { background: #ffffff; }
+
             /* The squares of the table size grid. */
             button.quill-cell {
                 min-width: 16px;

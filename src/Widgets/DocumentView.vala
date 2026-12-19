@@ -70,6 +70,8 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
     private OculusCraft.FindBar find_bar;
     private bool painter_armed = false;
     private FormatBar format_bar;
+    /** The font families the engine offers. */
+    public string[] font_families = {};
     private Gtk.Revealer format_revealer;
     private bool lists_loaded = false;
     private uint blink_source = 0;
@@ -139,7 +141,7 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
             child = content_stack,
             vexpand = true
         };
-        page_bar = new Granite.OverlayBar (overlay);
+        page_bar = new Granite.OverlayBar (overlay) { visible = false };
         // The way back to the text while a header, footer, footnote or text box is being edited.
         leave_button = new Gtk.Button () {
             halign = Gtk.Align.CENTER,
@@ -161,6 +163,7 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
         var vadj = scrolled.vadjustment;
         vadj.value_changed.connect (() => schedule_refresh (0));
         vadj.changed.connect (on_adjustment_changed);
+        scrolled.hadjustment.changed.connect (() => fit_text_to_window ());
 
         var wheel = new Gtk.EventControllerScroll (Gtk.EventControllerScrollFlags.VERTICAL) {
             propagation_phase = Gtk.PropagationPhase.CAPTURE
@@ -237,6 +240,8 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
         }
         load (result.sizes);
         load_pickers.begin ();
+        word_count = -1;
+        schedule_word_count ();
         update_cursor ();
         sync_format ();
         edit_state_changed ();
@@ -289,6 +294,7 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
         apply_zoom_sizes ();
         update_status ();
         state_changed ();
+        fit_text_to_window ();
         // Rasters at the old zoom stay on screen, stretched, until sharper ones arrive.
         schedule_refresh (ZOOM_RENDER_DELAY_MS);
     }
@@ -349,19 +355,30 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
     // As in Word's and Writer's status bars: the caret's page, and the word count.
     private void update_status () {
         if (pages.length == 0 || layout_mode == "web" || layout_mode == "draft") {
-            page_bar.visible = false;
+            // No pages to count, but tracked changes must still be announced.
+            var tracking = pages.length > 0 && edit_state != null && edit_state.tracking;
+            page_bar.label = tracking ? _("Track Changes") : "";
+            page_bar.visible = tracking;
             return;
         }
         var page = edit_state != null && edit_state.has_caret ? edit_state.caret.page : current_page;
         var label = _("Page %d of %d").printf (page + 1, pages.length);
         if (word_count >= 0) {
-            label += "  ·  " + ngettext ("%lld word", "%lld words", (ulong) word_count).printf (word_count);
+            var words = ngettext ("%lld word", "%lld words", (ulong) word_count).printf (word_count);
+            if (selected_words >= 0) {
+                words = _("%lld of %s").printf (selected_words, words);
+            }
+            label += "  ·  " + words;
+        }
+        if (edit_state != null && edit_state.tracking) {
+            label += "  ·  " + _("Track Changes");
         }
         page_bar.label = label;
         page_bar.visible = true;
     }
 
     public int64 word_count { get; private set; default = -1; }
+    public int64 selected_words { get; private set; default = -1; }
     private uint word_count_source = 0;
 
     // Counting walks the whole document, so only once typing pauses.
@@ -377,14 +394,17 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
     }
 
     private async void count_words () {
-        var result = yield session.execute ("review.wordCount", null);
+        var result = yield session.execute ("quill.wordCount", null);
         if (!result.ok || result.result == null) {
             return;
         }
         try {
             var parser = new Json.Parser ();
             parser.load_from_data (result.result);
-            word_count = parser.get_root ().get_object ().get_int_member_with_default ("words", -1);
+            var counts = parser.get_root ().get_object ();
+            word_count = counts.get_int_member_with_default ("words", -1);
+            selected_words = counts.has_member ("selected") && !counts.get_null_member ("selected")
+                ? counts.get_int_member ("selected") : -1;
         } catch (Error e) {
             debug ("bad word count: %s", e.message);
         }
@@ -395,8 +415,29 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
     public string layout_mode { get; private set; default = "print"; }
     private bool ruler_wanted = true;
 
+    private double sent_width = 0;
+
+    // Web, Draft and Outline have no paper: the text is as wide as the window.
+    private void fit_text_to_window () {
+        if (layout_mode != "web" && layout_mode != "draft" && layout_mode != "outline") {
+            return;
+        }
+        var width = (scrolled.hadjustment.page_size - 2 * PAGE_MARGIN) / (zoom * 96.0 / 72.0);
+        if (width < 144 || Math.fabs (width - sent_width) < 4) {
+            return;
+        }
+        sent_width = width;
+        run.begin ("view.quillWidth", "{\"width\":%d}".printf ((int) width), false);
+    }
+
     public void show_layout (string mode) {
         layout_mode = mode;
+        sent_width = 0;
+        // The view command is queued first, so this lays out in the new mode.
+        Idle.add (() => {
+            fit_text_to_window ();
+            return Source.REMOVE;
+        });
         ruler_revealer.reveal_child = ruler_wanted && mode == "print";
         update_status ();
     }
@@ -695,7 +736,7 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
     private void apply_state (Engine.EditState state, Engine.Session.PageSize[]? new_sizes, bool reveal) {
         var old = edit_state;
         edit_state = state;
-        if (old == null || old.revision != state.revision) {
+        if (old == null || old.revision != state.revision || old.has_selection || state.has_selection) {
             schedule_word_count ();
         }
         leave_button.visible = state.story != null;
@@ -1194,6 +1235,13 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
         canvas.grab_focus ();
     }
 
+    /** Fits the page's width to the window when some of it is out of sight. */
+    public void fit_if_cut_off () {
+        if (scrolled.hadjustment.upper > scrolled.hadjustment.page_size + 1) {
+            zoom_fit_width ();
+        }
+    }
+
     public void go_to_page (int page) {
         run.begin ("edit.goto", "{\"page\":%d}".printf (page));
     }
@@ -1341,6 +1389,7 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
             } catch (Error e) {
                 debug ("font.list: %s", e.message);
             }
+            font_families = families;
             format_bar.set_fonts (families);
         }
         sync_format ();
@@ -1414,7 +1463,12 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
             }
             var found = locate (x, y, out page, out px, out py);
             if (found) {
-                pages_box.cursor = new Gdk.Cursor.from_name (cursor_for (page, px, py), null);
+                var cursor = cursor_for (page, px, py);
+                if (cursor == "text") {
+                    probe_border.begin (page, px, py);
+                } else {
+                    pages_box.cursor = new Gdk.Cursor.from_name (cursor, null);
+                }
             }
         });
         pages_box.add_controller (motion);
@@ -1650,7 +1704,8 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
                     run.begin ("select.collapse");
                     return true;
                 }
-                return false;
+                var window = get_root () as MainWindow;
+                return window != null && window.leave_focus_mode ();
             default:
                 return false;
         }
@@ -1690,6 +1745,48 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
         pt_x = lx / px_per_pt;
         pt_y = ly / px_per_pt;
         return true;
+    }
+
+    private bool hovering = false;
+    private bool hover_waiting = false;
+    private int hover_page;
+    private double hover_x;
+    private double hover_y;
+
+    /** The pointer's shape over the text: a resize arrow on a table's column or row border. */
+    public string hover_cursor { get; private set; default = "text"; }
+
+    private async bool on_border (int page, double x, double y) {
+        var found = yield session.execute ("table.resizeDrag", border_params (page, x, y, x, y));
+        return found.ok;
+    }
+
+    // One question at a time, always about where the pointer is now.
+    public async void probe_border (int page, double x, double y) {
+        hover_page = page;
+        hover_x = x;
+        hover_y = y;
+        hover_waiting = true;
+        if (hovering) {
+            return;
+        }
+        hovering = true;
+        while (hover_waiting) {
+            hover_waiting = false;
+            var px = hover_x;
+            var py = hover_y;
+            var shape = "text";
+            if (yield on_border (hover_page, px, py)) {
+                // Still on it a little to the side: a row's border runs that way, a column's does not.
+                var row = (yield on_border (hover_page, px + 8, py)) && (yield on_border (hover_page, px - 8, py));
+                shape = row ? "row-resize" : "col-resize";
+            }
+            hover_cursor = shape;
+            if (object_drag == 0) {
+                pages_box.cursor = new Gdk.Cursor.from_name (shape, null);
+            }
+        }
+        hovering = false;
     }
 
     private bool border_probe = false;
@@ -1906,10 +2003,16 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
     private async void select_unit (int page, double px, double py, string command) {
         var before = edit_state.story;
         var params = point_params (page, px, py, false);
-        if (command == "select.word") {
+        if (command == "select.word" && layout_mode == "print") {
             params = params.substring (0, params.length - 1) + ",\"double\":true}";
         }
         yield run ("quill.click", params, false);
+        if (command == "select.word" && layout_mode == "outline" && edit_state.has_caret
+            && px < edit_state.caret.x && edit_state.caret.x - px < 30) {
+            // Left of where the line starts is the heading's marker.
+            yield run ("outline.toggle", null, false);
+            return;
+        }
         // A double press that opened a header or footer puts the caret there; there is no word to take.
         if (edit_state.story == before || edit_state.story == null) {
             yield run (command, null, false);
@@ -2008,6 +2111,10 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
     /** Clicks a point on a page the way the mouse does: an object there is selected (tests). */
     public async void click_at (int index, double pt_x, double pt_y) {
         yield click_text_or_object (index, pt_x, pt_y, false);
+    }
+
+    public async void double_click_at (int index, double pt_x, double pt_y) {
+        yield select_unit (index, pt_x, pt_y, "select.word");
     }
 
     /** Feeds a key through the same handler the key controller uses (tests). */
@@ -2147,6 +2254,8 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
             menu.append_section (null, object_section);
         }
         var more = new Menu ();
+        more.append (_("Font…"), "win.font-dialog");
+        more.append (_("Paragraph…"), "win.paragraph-dialog");
         more.append (_("Link…"), "win.insert-link");
         more.append (_("Select All"), "ctx.select-all");
         more.append (_("New Comment"), "win.new-comment");

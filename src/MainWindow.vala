@@ -199,10 +199,16 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
             navigation.set_state (new Variant.boolean (split_view.show_sidebar));
             if (split_view.show_sidebar) {
                 navigation_pane.refresh_now ();
+                // The pane takes room from the page: a page that no longer fits is scaled to it.
+                Timeout.add (350, () => {
+                    document_view.fit_if_cut_off ();
+                    return Source.REMOVE;
+                });
             }
         });
         toast_overlay.child = split_view;
         child = toast_overlay;
+        set_document_actions_enabled (false);
     }
 
     /** Leaves Focus Mode if it is on; false if it was not. */
@@ -590,6 +596,16 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
         add_engine_action ("numbering", "para.numbering");
         add_engine_action ("indent", "para.indent");
         add_engine_action ("outdent", "para.outdent");
+        add_engine_action ("heading1", "para.heading1");
+        add_engine_action ("heading2", "para.heading2");
+        add_engine_action ("heading3", "para.heading3");
+        add_engine_action ("body-text", "para.normal");
+        var font_dialog = new SimpleAction ("font-dialog", null);
+        font_dialog.activate.connect (() => PageDialogs.font (document_view, this));
+        add_action (font_dialog);
+        var paragraph_dialog = new SimpleAction ("paragraph-dialog", null);
+        paragraph_dialog.activate.connect (() => PageDialogs.paragraph (document_view, this));
+        add_action (paragraph_dialog);
 
         var preferences = new SimpleAction ("preferences", null);
         preferences.activate.connect (show_preferences);
@@ -646,6 +662,10 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
     }
 
     private async void edit_story (string command) {
+        // Headers and footers are only drawn in Print Layout.
+        if (document_view.layout_mode != "print") {
+            lookup_action ("view-mode").change_state (new Variant.string ("print"));
+        }
         yield document_view.run (command, "{}");
         document_view.grab_focus_canvas ();
     }
@@ -653,6 +673,24 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
     private async void insert_note (string command) {
         yield document_view.run (command, "{}");
         document_view.grab_focus_canvas ();
+    }
+
+    // What only means something with a document open; the welcome screen shows them greyed.
+    private const string[] DOCUMENT_ACTIONS = {
+        "page-setup", "margins", "design", "manage-styles", "document-properties", "version-history", "encrypt",
+        "word-count", "goto-page", "find", "replace", "view-mode", "focus-mode", "paragraph-marks", "track-changes",
+        "new-comment", "insert-link", "insert-table", "insert-footnote", "insert-endnote", "insert-caption",
+        "font-dialog", "paragraph-dialog", "compare", "combine", "restrict-editing", "check-accessibility",
+        "inspect-document", "mail-merge", "envelopes", "labels", "read-aloud"
+    };
+
+    private void set_document_actions_enabled (bool enabled) {
+        foreach (var name in DOCUMENT_ACTIONS) {
+            var action = lookup_action (name) as SimpleAction;
+            if (action != null) {
+                action.set_enabled (enabled);
+            }
+        }
     }
 
     private void add_review_action (string name, string engine_command) {
@@ -758,6 +796,8 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
         view.append_section (null, guides);
 
         var format = new Menu ();
+        format.append (_("Font…"), "win.font-dialog");
+        format.append (_("Paragraph…"), "win.paragraph-dialog");
         format.append (_("Design…"), "win.design");
         format.append (_("Manage Styles…"), "win.manage-styles");
         format.append (_("Format Object…"), "win.format-object");
@@ -1178,6 +1218,12 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
 
     private void on_edit_state_changed () {
         var state = document_view.edit_state;
+        // A document can arrive with tracking already on.
+        var tracking = (SimpleAction) lookup_action ("track-changes");
+        if (state != null && tracking.state.get_boolean () != state.tracking) {
+            tracking.set_state (new Variant.boolean (state.tracking));
+        }
+        set_document_actions_enabled (state != null);
         undo_action.set_enabled (state != null && state.can_undo);
         redo_action.set_enabled (state != null && state.can_redo);
         undo_button.tooltip_markup = OculusCraft.Application.accel_tooltip ("win.undo",
@@ -1227,6 +1273,7 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
                 document_view.go_to_page ((int) spin.value);
             }
         });
+        InsertDialogs.enter_confirms (spin);
         InsertDialogs.present_over (dialog, document_view, this);
         spin.grab_focus ();
     }
@@ -1409,6 +1456,10 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
         grid.shortcut (_("Find and Replace"), "win.replace", null);
         grid.shortcut (_("Insert Link…"), "win.insert-link", null);
         grid.shortcut (_("Insert Footnote"), "win.insert-footnote", null);
+        grid.shortcut (_("Font…"), "win.font-dialog", null);
+        grid.shortcut (_("Heading 1"), "win.heading1", null);
+        grid.shortcut (_("Heading 2"), "win.heading2", null);
+        grid.shortcut (_("Heading 3"), "win.heading3", null);
         grid.shortcut (_("Go to Page…"), "win.goto-page", null);
         grid.shortcut (_("Navigation Pane"), "win.navigation", null);
         grid.shortcut (_("Word Count"), "win.word-count", null);

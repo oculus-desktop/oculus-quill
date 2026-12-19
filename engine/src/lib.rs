@@ -283,6 +283,15 @@ fn click(q: &mut QeSession, page: usize, x: f32, y: f32, extend: bool, double: b
     s.run("caret.set", &at)
 }
 
+fn word_counts(s: &mut Session) -> Result<Value, wordcraft_engine::CmdError> {
+    let selected = if s.sel.is_collapsed() { None } else { Some(s.run("review.wordCount", &json!({}))?["words"].clone()) };
+    let sel = s.sel.clone();
+    s.sel = wordcraft_engine::Selection::caret(sel.focus.clone());
+    let total = s.run("review.wordCount", &json!({}));
+    s.sel = sel;
+    Ok(json!({ "words": total?["words"].clone(), "selected": selected }))
+}
+
 /// Escape: back to the body from a header, footer, footnote or text box.
 fn leave_story(q: &mut QeSession) -> Result<Value, wordcraft_engine::CmdError> {
     use wordcraft_engine::doc::StoryRef;
@@ -462,6 +471,34 @@ pub unsafe extern "C" fn qe_session_run(session: *mut QeSession, command: *const
                 QE_EPANIC
             }
         };
+    }
+    // The words in the document and in the selection, for the status bar. `review.wordCount` counts
+    // only the selection when there is one, so the document is counted with the selection put aside.
+    if command == "quill.wordCount" {
+        let result = catch_unwind(AssertUnwindSafe(|| word_counts(&mut q.session)));
+        return match result {
+            Ok(Ok(value)) => {
+                q.slot.succeed(&value);
+                QE_OK
+            }
+            Ok(Err(e)) => {
+                q.set_error(e.to_string());
+                QE_EENGINE
+            }
+            Err(p) => {
+                q.set_error(panic_message(&p));
+                QE_EPANIC
+            }
+        };
+    }
+    // Web, Draft and Outline lay the text out to the window: its width in points.
+    if command == "view.quillWidth" {
+        let width = params.get("width").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+        if width.is_finite() && width >= 144.0 {
+            q.session.view.web_width = width;
+        }
+        q.slot.succeed(&json!({}));
+        return QE_OK;
     }
     // Quill's own commands for moving between the body and the other stories.
     if command == "quill.click" || command == "quill.leaveStory" {
@@ -685,6 +722,7 @@ fn state_json(s: &mut Session) -> Value {
     json!({
         "object": object,
         "story": story_kind(s),
+        "tracking": s.doc.settings.track_changes,
         "accessible": accessible,
         "rev": s.rev(),
         "dirty": s.document_dirty(id),

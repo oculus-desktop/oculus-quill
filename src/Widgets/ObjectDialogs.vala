@@ -96,6 +96,7 @@ namespace Quill.ObjectDialogs {
         form.row (_("Description:"), text);
         form.row (_("Decorative:"), decorative);
 
+        InsertDialogs.enter_confirms (form);
         var dialog = new Panel (_("Format Object"), form, 420, _("Apply"));
         dialog.applied.connect (() => {
             apply_format.begin (view, size_touched, width.value * 72, height.value * 72,
@@ -178,7 +179,13 @@ namespace Quill.ObjectDialogs {
         form.option (header);
         form.section (_("Column"));
         form.row (_("Width (in):"), column_width);
+        var alt_title = new Gtk.Entry () { placeholder_text = _("Unchanged if empty"), hexpand = true };
+        var alt_text = new Gtk.Entry () { placeholder_text = _("Unchanged if empty"), hexpand = true };
+        form.section (_("Alternative Text"));
+        form.row (_("Title:"), alt_title);
+        form.row (_("Description:"), alt_text);
 
+        InsertDialogs.enter_confirms (form);
         var dialog = new Panel (_("Table Properties"), form, 0, _("Apply"));
         dialog.applied.connect (() => {
             var b = new Json.Builder ();
@@ -188,6 +195,18 @@ namespace Quill.ObjectDialogs {
             b.set_member_name ("headerRow").add_boolean_value (header.active);
             b.end_object ();
             view.run.begin ("table.properties", Json.to_string (b.get_root (), false), false);
+            if (alt_title.text.strip () != "" || alt_text.text.strip () != "") {
+                var alt = new Json.Builder ();
+                alt.begin_object ();
+                if (alt_title.text.strip () != "") {
+                    alt.set_member_name ("title").add_string_value (alt_title.text.strip ());
+                }
+                if (alt_text.text.strip () != "") {
+                    alt.set_member_name ("text").add_string_value (alt_text.text.strip ());
+                }
+                alt.end_object ();
+                view.run.begin ("table.altText", Json.to_string (alt.get_root (), false), false);
+            }
             if (width_touched) {
                 view.run.begin ("table.columnWidth", "{\"width\":%d}".printf ((int) Math.round (column_width.value * 72)), false);
             }

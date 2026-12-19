@@ -359,7 +359,14 @@ public class Quill.NavigationPane : Gtk.Box {
             return;
         }
         var window = get_root () as Gtk.Window;
-        var chooser = new Gtk.FileDialog () { title = _("Save Merged Document"), initial_name = "merged.docx" };
+        // Beside the document, or in Documents, not in the home folder.
+        var path = view.edit_state != null ? view.edit_state.path : null;
+        var folder = path != null ? File.new_for_path (path).get_parent ()
+            : File.new_for_path (Environment.get_user_special_dir (UserDirectory.DOCUMENTS)
+                                 ?? Path.build_filename (Environment.get_home_dir (), "Documents"));
+        var chooser = new Gtk.FileDialog () {
+            title = _("Save Merged Document"), initial_name = "merged.docx", initial_folder = folder
+        };
         try {
             var file = yield chooser.save (window, null);
             merge_busy = true;

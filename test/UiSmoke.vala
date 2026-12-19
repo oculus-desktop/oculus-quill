@@ -200,6 +200,13 @@ Quill.MainWindow open_fixture () {
     var fixture = Environment.get_variable ("QUILL_FIXTURE");
     assert (fixture != null);
     var app = shared_app ();
+    // An earlier test's window may still hold the fixture, and a file opens only once.
+    foreach (var window in app.get_windows ().copy ()) {
+        var earlier = window as MainWindow;
+        if (earlier != null) {
+            earlier.force_close ();
+        }
+    }
     var win = new MainWindow (app);
     win.default_width = 900;
     win.default_height = 720;
@@ -753,6 +760,58 @@ void test_column_drag () {
     win.force_close ();
 }
 
+void test_second_pass () {
+    var app = shared_app ();
+    var welcome = new Quill.MainWindow (app);
+    foreach (var name in new string[] { "save-as", "export-pdf", "print", "page-setup", "encrypt" }) {
+        assert (!((SimpleAction) welcome.lookup_action (name)).get_enabled ());
+    }
+    welcome.force_close ();
+
+    var win = blank_window ();
+    var view = win.document_view;
+    view.commit_text ("one two three");
+    assert (wait_until (() => view.word_count == 3));
+    // With a selection the status bar counts it, and keeps the document's count.
+    yield_run (view, "select.text", "{\"text\":\"two\"}");
+    assert (wait_until (() => view.selected_words == 1 && view.word_count == 3));
+    yield_run (view, "review.newComment", "{\"text\":\"note\"}");
+    assert (view.word_count == 3);
+
+    win.activate_action ("track-changes", null);
+    assert (wait_until (() => view.edit_state.tracking));
+    win.activate_action ("track-changes", null);
+    assert (wait_until (() => !view.edit_state.tracking));
+
+    // Web Layout is as wide as the window, not as the paper.
+    var paper = view.page_sizes[0].width;
+    win.default_width = 640;
+    spin (500);
+    win.activate_action ("view-mode", new Variant.string ("web"));
+    assert (wait_until (() => view.page_sizes[0].width < paper - 50));
+    screenshot_window (win, "web-width");
+
+    // A double press near the top of an outline does not open a header that is not drawn.
+    win.activate_action ("view-mode", new Variant.string ("outline"));
+    spin (800);
+    view.double_click_at.begin (0, 150, 20);
+    spin (800);
+    assert (view.edit_state.story == null);
+    win.activate_action ("view-mode", new Variant.string ("print"));
+    spin (800);
+
+    // The pointer shows that a table's borders drag.
+    yield_run (view, "caret.docEnd", "{}");
+    yield_run (view, "insert.table", "{\"rows\":2,\"cols\":2}");
+    spin (500);
+    var y = view.edit_state.caret.y + 5;
+    view.probe_border.begin (0, 306, y);
+    assert (wait_until (() => view.hover_cursor == "col-resize"));
+    view.probe_border.begin (0, 150, y);
+    assert (wait_until (() => view.hover_cursor == "text"));
+    win.force_close ();
+}
+
 void screenshot_window (Gtk.Window window, string name) {
     spin (300);
     screenshot (window, name);
@@ -1076,6 +1135,7 @@ void test_new_document () {
     assert (view.edit_state.path == null);
     assert (!win.has_unsaved_changes ());
     var windows_before = app.get_windows ().length ();
+    var already_open = app.get_windows ().copy ();
 
     // Typing makes it dirty; Save has no file to write to, so it goes through Save As.
     view.click_page_at (0, 100, 100);
@@ -1103,7 +1163,7 @@ void test_new_document () {
     assert (wait_until (() => app.get_windows ().length () == windows_before + 1));
     MainWindow? other = null;
     foreach (var w in app.get_windows ()) {
-        if (w != win) {
+        if (already_open.find (w) == null) {
             other = w as MainWindow;
         }
     }
@@ -1213,8 +1273,7 @@ void test_keyboard () {
 
     // Escape leaves Focus Mode.
     win.lookup_action ("focus-mode").change_state (new Variant.boolean (true));
-    assert (!view.press_key (Gdk.Key.Escape));
-    assert (win.leave_focus_mode ());
+    assert (view.press_key (Gdk.Key.Escape));
     assert (!win.lookup_action ("focus-mode").get_state ().get_boolean ());
     assert (!win.leave_focus_mode ());
 
@@ -1387,6 +1446,7 @@ int main (string[] args) {
     Test.add_func ("/ui/menu-parity", test_menu_parity);
     Test.add_func ("/ui/document-tools", test_document_tools);
     Test.add_func ("/ui/column-drag", test_column_drag);
+    Test.add_func ("/ui/second-pass", test_second_pass);
     Test.add_func ("/ui/new-document", test_new_document);
     Test.add_func ("/ui/ruler", test_ruler);
     Test.add_func ("/ui/split-views", test_split_views);

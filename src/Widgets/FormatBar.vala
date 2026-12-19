@@ -56,7 +56,7 @@ public class Quill.FormatBar : Gtk.Box {
             css_classes = { "flat" },
             label = _("Table"),
             tooltip_text = _("Table Tools"),
-            menu_model = table_menu (),
+            popover = table_popover (),
             sensitive = false
         };
         table_button.update_property (Gtk.AccessibleProperty.LABEL, _("Table Tools"), -1);
@@ -439,7 +439,10 @@ public class Quill.FormatBar : Gtk.Box {
         }
         var look = new Menu ();
         look.append_submenu (_("Borders"), borders);
-        look.append (_("Cell Shading…"), "win.cell-shading");
+        var swatches = new MenuItem (null, null);
+        swatches.set_attribute ("custom", "s", "shading");
+        look.append_item (swatches);
+        look.append (_("More Shading Colours…"), "win.cell-shading");
         menu.append_section (null, look);
 
         string[] delete_ids = { "table.deleteRow", "table.deleteColumn", "table.deleteTable" };
@@ -455,6 +458,30 @@ public class Quill.FormatBar : Gtk.Box {
         properties.append (_("Table Properties…"), "win.table-properties");
         menu.append_section (null, properties);
         return menu;
+    }
+
+    // The table menu, with cell shading colours one click away.
+    private Gtk.Popover table_popover () {
+        var popover = new Gtk.PopoverMenu.from_model (table_menu ());
+        string?[] colours = { "D9D9D9", "BDD7EE", "C6EFCE", "FFF2CC", "F8CBAD", "E2D0F0", null };
+        string[] names = { _("Grey"), _("Blue"), _("Green"), _("Yellow"), _("Orange"), _("Purple"), _("No Shading") };
+        var row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 4) { margin_start = 12, margin_end = 12, margin_top = 4 };
+        for (int i = 0; i < colours.length; i++) {
+            var colour = colours[i];
+            var button = new Gtk.Button () {
+                css_classes = { "quill-swatch", "quill-swatch-%s".printf (colour ?? "none") },
+                tooltip_text = _("Cell Shading: %s").printf (names[i])
+            };
+            button.update_property (Gtk.AccessibleProperty.LABEL, _("Cell Shading: %s").printf (names[i]), -1);
+            button.clicked.connect (() => {
+                popover.popdown ();
+                command ("table.shading", colour != null ? string_params ("color", colour) : "{\"color\":null}");
+                done ();
+            });
+            row.append (button);
+        }
+        popover.add_child (row, "shading");
+        return popover;
     }
 
     private static MenuModel highlight_menu () {

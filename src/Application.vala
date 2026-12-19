@@ -37,6 +37,12 @@ public class Quill.Application : OculusCraft.Application {
         set_accels_for_action ("win.replace", { "<Control>h" });
         set_accels_for_action ("win.goto-page", { "<Control><Alt>g" });
         set_accels_for_action ("win.insert-footnote", { "<Control><Alt>f" });
+        set_accels_for_action ("win.font-dialog", { "<Control>d" });
+        // Word's keys and Writer's.
+        set_accels_for_action ("win.heading1", { "<Control><Alt>1", "<Control>1" });
+        set_accels_for_action ("win.heading2", { "<Control><Alt>2", "<Control>2" });
+        set_accels_for_action ("win.heading3", { "<Control><Alt>3", "<Control>3" });
+        set_accels_for_action ("win.body-text", { "<Control><Alt>0" });
         set_accels_for_action ("win.update-fields", { "F9" });
         set_accels_for_action ("win.full-screen", { "F11" });
         // F10 is the main menu's.
