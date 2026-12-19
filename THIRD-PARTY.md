@@ -4,7 +4,7 @@
 
 Document engine used through `engine/`. Licensed under **MIT OR Apache-2.0** at the user's option.
 
-- Pinned commit: `6f340f09b4d1343d163a56d5233cffa2de455704` (the `oculus-fixes` branch of `oculus-desktop/wordcraft`: upstream `261c6192c` plus fixes) (workspace version 0.21.0), in `engine/Cargo.toml`.
+- Pinned commit: `5c609235933e467d70cf794c3bb7720f89ca1d4e` (the `oculus-fixes` branch of `oculus-desktop/wordcraft`: upstream `261c6192c` plus fixes) (workspace version 0.21.0), in `engine/Cargo.toml`.
 - Its dependencies on `storytold/craft-libs` are pinned to `f681f920388615ec7ed689005c9643a38836b848` of `oculus-desktop/craft-libs` (upstream plus fixes)
   (the rev WordCraft's own workspace uses). `engine/Cargo.lock` was seeded from WordCraft's lock file.
 - Upstream licence texts, NOTICE and per-file attribution for bundled assets are copied verbatim into

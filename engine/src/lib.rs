@@ -496,6 +496,7 @@ pub unsafe extern "C" fn qe_session_run(session: *mut QeSession, command: *const
         let width = params.get("width").and_then(Value::as_f64).unwrap_or(0.0) as f32;
         if width.is_finite() && width >= 144.0 {
             q.session.view.web_width = width;
+            q.session.view.fit_width = Some(width);
         }
         q.slot.succeed(&json!({}));
         return QE_OK;

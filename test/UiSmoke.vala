@@ -794,6 +794,8 @@ void test_second_pass () {
     // A double press near the top of an outline does not open a header that is not drawn.
     win.activate_action ("view-mode", new Variant.string ("outline"));
     spin (800);
+    // Outline wraps to the window too.
+    assert (wait_until (() => view.page_sizes[0].width < paper - 50));
     view.double_click_at.begin (0, 150, 20);
     spin (800);
     assert (view.edit_state.story == null);
