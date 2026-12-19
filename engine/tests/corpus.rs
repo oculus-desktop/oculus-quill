@@ -15,7 +15,7 @@ impl Session {
     fn open(path: &Path) -> (Session, i32, String) {
         let s = Session(qe_session_new());
         let c = CString::new(path.to_str().unwrap()).unwrap();
-        let code = unsafe { qe_session_open(s.0, c.as_ptr()) };
+        let code = unsafe { qe_session_open(s.0, c.as_ptr(), std::ptr::null()) };
         let err = s.error();
         (s, code, err)
     }

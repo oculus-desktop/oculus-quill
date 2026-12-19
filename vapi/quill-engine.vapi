@@ -8,7 +8,8 @@ namespace QuillEngine {
         OK,
         EINVAL,
         EENGINE,
-        EPANIC
+        EPANIC,
+        EPASSWORD
     }
 
     /* Premultiplied RGBA8 page raster. */
@@ -27,7 +28,7 @@ namespace QuillEngine {
     public class Session {
         [CCode (cname = "qe_session_new")]
         public Session ();
-        public int open (string path);
+        public int open (string path, string? password);
         public int new_document (string? template_name);
         public unowned string? error ();
         [CCode (cname = "qe_session_path")]

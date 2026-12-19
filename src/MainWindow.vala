@@ -1026,6 +1026,27 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
         add_action (new_window);
     }
 
+    /** Asks for the password of a protected document; null if the person gives up. */
+    private async string? ask_password (string name, bool wrong) {
+        var entry = new Gtk.PasswordEntry () { show_peek_icon = true, activates_default = true };
+        entry.update_property (Gtk.AccessibleProperty.LABEL, _("Password"), -1);
+        var dialog = new OculusCraft.AlertDialog (_("Enter the password for “%s”").printf (name),
+            wrong ? _("That password did not open the document. Try again.")
+                  : _("This document is protected with a password.")) {
+            extra_child = entry, icon_name = "dialog-password"
+        };
+        dialog.add_response ("cancel", _("Cancel"));
+        dialog.add_response ("open", _("Open"));
+        dialog.set_response_appearance ("open", OculusCraft.Appearance.SUGGESTED);
+        dialog.default_response = "open";
+        dialog.close_response = "cancel";
+        Idle.add (() => {
+            entry.grab_focus ();
+            return Source.REMOVE;
+        });
+        return (yield dialog.choose (this)) == "open" ? entry.text : null;
+    }
+
     protected override async void load_document (File file) {
         var path = file.get_path ();
         var name = file.get_basename () ?? "";
@@ -1046,7 +1067,17 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
             stack.visible_child_name = "document";
         }
 
-        var error = yield document_view.open (path);
+        bool locked;
+        var error = yield document_view.open (path, null, out locked);
+        var tried = false;
+        while (locked) {
+            var password = yield ask_password (name, tried);
+            if (password == null) {
+                break;
+            }
+            tried = true;
+            error = yield document_view.open (path, password, out locked);
+        }
         opening = false;
 
         if (error != null) {
@@ -1054,7 +1085,9 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
             if (document_view.page_count == 0) {
                 stack.visible_child_name = "welcome";
             }
-            show_open_error (name, error);
+            if (!locked) {
+                show_open_error (name, error);
+            }
             return;
         }
 
@@ -1396,13 +1429,25 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
             case "txt": format = _("plain text"); break;
             case "md": format = "Markdown"; break;
             case "html": format = "HTML"; break;
+            case "rtf": format = "RTF"; break;
+            case "odt":
+                // A document that already is OpenDocument saves back to itself without asking.
+                if (path == document_path) {
+                    heading = "";
+                    body = "";
+                    return false;
+                }
+                format = "OpenDocument";
+                break;
             default:
                 heading = "";
                 body = "";
                 return false;
         }
         heading = _("Save as %s?").printf (format);
-        body = _("Fonts, colours, tables, pictures and page layout may be lost. Save a copy as DOCX or ODT to keep everything.");
+        body = extension_of (path) == "rtf" || extension_of (path) == "odt"
+            ? _("Picture positions, text formatting and table layout may change. Save as DOCX to keep everything.")
+            : _("Fonts, colours, tables, pictures and page layout may be lost. Save a copy as DOCX to keep everything.");
         return true;
     }
 
@@ -1415,6 +1460,11 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
     protected override async string? engine_save (string path, bool in_place) {
         var result = in_place ? yield document_view.save_in_place () : yield document_view.save_as (path);
         return result.ok ? null : (result.error ?? _("Unknown error"));
+    }
+
+    /** Removes the recovery copy; autosave writes a new one if there are unsaved changes. */
+    public void forget_recovery_copy () {
+        note_saved ();
     }
 
     /** Keeps a recovery copy of unsaved changes, so a crash does not lose them. */

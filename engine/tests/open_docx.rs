@@ -11,7 +11,7 @@ fn fixture() -> CString {
 fn docx_opens_paginates_and_renders_ink() {
     unsafe {
         let s = qe_session_new();
-        assert_eq!(qe_session_open(s, fixture().as_ptr()), QE_OK);
+        assert_eq!(qe_session_open(s, fixture().as_ptr(), std::ptr::null()), QE_OK);
         let pages = qe_session_page_count(s);
         assert!(pages >= 3, "expected a multi-page document, got {pages}");
 
@@ -40,7 +40,7 @@ fn garbage_file_is_an_error_not_a_crash() {
     let c = CString::new(path.to_str().unwrap()).unwrap();
     unsafe {
         let s = qe_session_new();
-        assert_ne!(qe_session_open(s, c.as_ptr()), QE_OK);
+        assert_ne!(qe_session_open(s, c.as_ptr(), std::ptr::null()), QE_OK);
         assert!(!qe_session_error(s).is_null());
         // Still usable afterwards.
         assert!(qe_session_page_count(s) >= 1);

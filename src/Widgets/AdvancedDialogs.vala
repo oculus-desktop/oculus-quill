@@ -380,7 +380,14 @@ namespace Quill.AdvancedDialogs {
             }
             var b = new Json.Builder ();
             b.begin_object ().set_member_name ("password").add_string_value (password.text).end_object ();
-            run_reporting.begin (view, parent, "file.encrypt", Json.to_string (b.get_root (), false));
+            var protecting = password.text != "";
+            run_reporting.begin (view, parent, "file.encrypt", Json.to_string (b.get_root (), false), (obj, res) => {
+                // A recovery copy written before there was a password is readable: drop it, and the
+                // next autosave writes an encrypted one.
+                if (run_reporting.end (res) && protecting) {
+                    ((MainWindow) parent).forget_recovery_copy ();
+                }
+            });
         });
         dialog.show_over (parent);
         form.child_focus (Gtk.DirectionType.TAB_FORWARD);

@@ -14,7 +14,7 @@ impl Session {
     fn open(path: &str) -> Session {
         let s = Session::blank();
         let c = CString::new(path).unwrap();
-        assert_eq!(unsafe { qe_session_open(s.0, c.as_ptr()) }, QE_OK);
+        assert_eq!(unsafe { qe_session_open(s.0, c.as_ptr(), std::ptr::null()) }, QE_OK);
         s
     }
     fn run(&self, command: &str, params: Value) -> Result<Value, String> {

@@ -14,7 +14,7 @@ impl Session {
     fn sample() -> Session {
         let s = Session::blank();
         let path = CString::new(format!("{}/tests/fixtures/sample.docx", env!("CARGO_MANIFEST_DIR"))).unwrap();
-        assert_eq!(unsafe { qe_session_open(s.0, path.as_ptr()) }, QE_OK);
+        assert_eq!(unsafe { qe_session_open(s.0, path.as_ptr(), std::ptr::null()) }, QE_OK);
         s
     }
 

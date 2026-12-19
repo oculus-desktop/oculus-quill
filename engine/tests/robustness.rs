@@ -53,7 +53,7 @@ impl Session {
     }
     fn open(&self, path: &PathBuf) -> i32 {
         let c = CString::new(path.to_str().unwrap()).unwrap();
-        unsafe { qe_session_open(self.0, c.as_ptr()) }
+        unsafe { qe_session_open(self.0, c.as_ptr(), std::ptr::null()) }
     }
     fn run(&self, command: &str, params: &Value) -> (i32, String) {
         let c = CString::new(command).unwrap();
@@ -293,7 +293,7 @@ fn random_command_sequences_on_the_sample_document() {
 #[test]
 fn boundary_calls_with_null_and_out_of_range_arguments() {
     unsafe {
-        assert_eq!(qe_session_open(std::ptr::null_mut(), std::ptr::null()), QE_EINVAL);
+        assert_eq!(qe_session_open(std::ptr::null_mut(), std::ptr::null(), std::ptr::null()), QE_EINVAL);
         assert!(qe_session_render_page(std::ptr::null_mut(), 0, 1.0).is_null());
         assert!(qe_session_state(std::ptr::null_mut()).is_null());
         assert!(qe_session_result(std::ptr::null()).is_null());

@@ -10,6 +10,7 @@
 #define QE_EINVAL  1  /* bad argument */
 #define QE_EENGINE 2  /* engine error; see qe_session_error () */
 #define QE_EPANIC  3  /* engine panicked; operation did not happen */
+#define QE_EPASSWORD 4  /* the file is password-protected: none or a wrong one was given */
 
 typedef struct QeSession QeSession;
 typedef struct QeImage QeImage;
@@ -18,7 +19,8 @@ const char *qe_version (void);
 
 QeSession  *qe_session_new (void);
 void        qe_session_free (QeSession *session);
-int         qe_session_open (QeSession *session, const char *path);
+/* password: NULL, or what a protected document opens with; QE_EPASSWORD when it is needed or wrong. */
+int         qe_session_open (QeSession *session, const char *path, const char *password);
 /* Replaces the document with a new untitled one. template: NULL/"blank", "sample", "letter",
  * "resume" or "report". Returns QE_EINVAL for an unknown template. */
 int         qe_session_new_document (QeSession *session, const char *template_name);

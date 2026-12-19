@@ -189,13 +189,15 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
     // --- Opening ---------------------------------------------------------------------------
 
     /** Opens `path`. Returns null on success or a message on failure; the old document stays. */
-    public async string? open (string path) {
+    public async string? open (string path, string? password = null, out bool needs_password = null) {
         opening = true;
         if (pages.length == 0) {
             content_stack.visible_child_name = "loading";
         }
 
-        return adopt (yield session.open (path));
+        var result = yield session.open (path, password);
+        needs_password = result.needs_password;
+        return adopt (result);
     }
 
     /** Starts a new untitled document (see Engine.Session.new_document). Null on success. */
@@ -890,7 +892,9 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
                     return null; // Not something to paste into a document.
                 }
             }
-            return (string) Bytes.unref_to_data (ByteArray.free_to_bytes ((owned) data));
+            // Clipboard bytes carry no terminator: without one the string would run on into memory.
+            data.append ({ 0 });
+            return ((string) data.data).make_valid ();
         } catch (Error e) {
             debug ("clipboard %s: %s", mime, e.message);
             return null;

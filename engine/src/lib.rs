@@ -28,6 +28,8 @@ pub const QE_EINVAL: i32 = 1;
 pub const QE_EENGINE: i32 = 2;
 /// The engine panicked; the session is still usable but the operation did not happen.
 pub const QE_EPANIC: i32 = 3;
+/// The file is password-protected and the password was missing or wrong.
+pub const QE_EPASSWORD: i32 = 4;
 
 pub struct QeSession {
     session: Session,
@@ -102,13 +104,15 @@ pub extern "C" fn qe_session_new() -> *mut QeSession {
     .unwrap_or(std::ptr::null_mut())
 }
 
-/// Open `path`, replacing the session's document. Returns a `QE_*` code. On failure the previous
-/// document is kept and `qe_session_error` explains.
+/// Open `path`, replacing the session's document. `password` is NULL, or what a password-protected
+/// document opens with; the document is then saved with it again. Returns a `QE_*` code. On failure
+/// the previous document is kept and `qe_session_error` explains; `QE_EPASSWORD` means the file is
+/// protected and no password, or a wrong one, was given.
 ///
 /// # Safety
-/// `session` must be valid and `path` a NUL-terminated string.
+/// `session` must be valid, `path` a NUL-terminated string and `password` NULL or one.
 #[no_mangle]
-pub unsafe extern "C" fn qe_session_open(session: *mut QeSession, path: *const c_char) -> i32 {
+pub unsafe extern "C" fn qe_session_open(session: *mut QeSession, path: *const c_char, password: *const c_char) -> i32 {
     let Some(q) = session.as_mut() else { return QE_EINVAL };
     if path.is_null() {
         q.set_error("no path given");
@@ -118,18 +122,30 @@ pub unsafe extern "C" fn qe_session_open(session: *mut QeSession, path: *const c
         q.set_error("path is not valid UTF-8");
         return QE_EINVAL;
     };
+    let password = if password.is_null() {
+        None
+    } else {
+        let Ok(p) = CStr::from_ptr(password).to_str() else {
+            q.set_error("password is not valid UTF-8");
+            return QE_EINVAL;
+        };
+        Some(p)
+    };
     q.slot.clear_error();
-    let result = catch_unwind(AssertUnwindSafe(|| io::open_path_in(Path::new(path_str), None, &system_region())));
+    let result = catch_unwind(AssertUnwindSafe(|| io::open_path_in(Path::new(path_str), password, &system_region())));
     match result {
-        Ok(Ok((doc, _encrypted))) => {
+        Ok(Ok((doc, encrypted))) => {
             q.session = new_session(doc);
+            // Like Word, a document opened with a password is saved with it again.
+            q.session.password = password.filter(|_| encrypted).map(io::Password::new);
             q.session.path = Some(path_str.into());
             q.path = Some(path_str.to_owned());
             QE_OK
         }
         Ok(Err(e)) => {
+            let code = if io::needs_password(&e) || io::wrong_password(&e) { QE_EPASSWORD } else { QE_EENGINE };
             q.set_error(e);
-            QE_EENGINE
+            code
         }
         Err(p) => {
             q.set_error(panic_message(&p));
@@ -691,7 +707,7 @@ mod tests {
     fn missing_file_reports_an_error_and_keeps_the_session() {
         unsafe {
             let s = qe_session_new();
-            assert_eq!(qe_session_open(s, c"/nonexistent/nope.docx".as_ptr()), QE_EENGINE);
+            assert_eq!(qe_session_open(s, c"/nonexistent/nope.docx".as_ptr(), std::ptr::null()), QE_EENGINE);
             assert!(!qe_session_error(s).is_null());
             assert!(qe_session_page_count(s) >= 1);
             qe_session_free(s);
@@ -702,7 +718,7 @@ mod tests {
     fn new_document_is_untitled_and_unknown_templates_are_refused() {
         unsafe {
             let s = qe_session_new();
-            assert_eq!(qe_session_open(s, c"/nonexistent/nope.docx".as_ptr()), QE_EENGINE);
+            assert_eq!(qe_session_open(s, c"/nonexistent/nope.docx".as_ptr(), std::ptr::null()), QE_EENGINE);
             for t in [std::ptr::null(), c"blank".as_ptr(), c"letter".as_ptr(), c"report".as_ptr()] {
                 assert_eq!(qe_session_new_document(s, t), QE_OK);
                 assert!(qe_session_path(s).is_null());
@@ -712,6 +728,43 @@ mod tests {
             assert!(!qe_session_error(s).is_null());
             qe_session_free(s);
         }
+    }
+
+    /// An encrypted document asks for its password, and stays encrypted when saved again.
+    #[test]
+    fn an_encrypted_document_opens_with_its_password_and_stays_encrypted() {
+        let dir = std::env::temp_dir().join(format!("quill-encrypt-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["locked.docx", "locked.odt"] {
+            let path = CString::new(dir.join(name).to_str().unwrap()).unwrap();
+            let copy = CString::new(dir.join(format!("copy-{name}")).to_str().unwrap()).unwrap();
+            unsafe {
+                let s = qe_session_new();
+                let run = |s, command: &CStr, params: Value| {
+                    let params = CString::new(params.to_string()).unwrap();
+                    assert_eq!(qe_session_run(s, command.as_ptr(), params.as_ptr()), QE_OK, "{command:?}");
+                };
+                run(s, c"text.insert", json!({"text": "Secret words"}));
+                run(s, c"file.encrypt", json!({"password": "pw123"}));
+                run(s, c"file.saveAs", json!({"path": path.to_str().unwrap()}));
+
+                let t = qe_session_new();
+                assert_eq!(qe_session_open(t, path.as_ptr(), std::ptr::null()), QE_EPASSWORD);
+                assert_eq!(qe_session_open(t, path.as_ptr(), c"nope".as_ptr()), QE_EPASSWORD);
+                assert_eq!(qe_session_open(t, path.as_ptr(), c"pw123".as_ptr()), QE_OK);
+                run(t, c"text.insert", json!({"text": "More. "}));
+                // A recovery copy and a plain save both keep the password.
+                run(t, c"file.saveAs", json!({"path": copy.to_str().unwrap(), "copy": true}));
+                run(t, c"file.save", json!({}));
+                for p in [&path, &copy] {
+                    assert_eq!(qe_session_open(s, p.as_ptr(), std::ptr::null()), QE_EPASSWORD, "{p:?} was written in the clear");
+                    assert_eq!(qe_session_open(s, p.as_ptr(), c"pw123".as_ptr()), QE_OK);
+                }
+                qe_session_free(t);
+                qe_session_free(s);
+            }
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

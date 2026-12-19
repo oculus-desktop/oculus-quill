@@ -15,7 +15,7 @@ fn main() {
     unsafe {
         let s = qe_session_new();
         let path = CString::new(a[1].as_str()).unwrap();
-        if qe_session_open(s, path.as_ptr()) != QE_OK {
+        if qe_session_open(s, path.as_ptr(), std::ptr::null()) != QE_OK {
             let e = qe_session_error(s);
             eprintln!("open failed: {}", if e.is_null() { "?".into() } else { std::ffi::CStr::from_ptr(e).to_string_lossy().into_owned() });
             std::process::exit(1);

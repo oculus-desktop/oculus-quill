@@ -46,7 +46,7 @@ fn report(name: &str, kib: i64, limit: i64) {
 fn rendering_pages_and_freeing_images_does_not_grow() {
     let _serial = serial();
     let s = qe_session_new();
-    unsafe { assert_eq!(qe_session_open(s, sample().as_ptr()), QE_OK) };
+    unsafe { assert_eq!(qe_session_open(s, sample().as_ptr(), std::ptr::null()), QE_OK) };
     let g = growth(
         || unsafe {
             for page in 0..5 {
@@ -67,7 +67,7 @@ fn rendering_pages_and_freeing_images_does_not_grow() {
 fn state_strings_and_results_do_not_grow() {
     let _serial = serial();
     let s = qe_session_new();
-    unsafe { assert_eq!(qe_session_open(s, sample().as_ptr()), QE_OK) };
+    unsafe { assert_eq!(qe_session_open(s, sample().as_ptr(), std::ptr::null()), QE_OK) };
     let cmd = CString::new("caret.right").unwrap();
     let copy = CString::new("edit.copy").unwrap();
     let g = growth(
@@ -95,7 +95,7 @@ fn opening_and_freeing_sessions_does_not_grow() {
     let g = growth(
         || unsafe {
             let s = qe_session_new();
-            assert_eq!(qe_session_open(s, sample().as_ptr()), QE_OK);
+            assert_eq!(qe_session_open(s, sample().as_ptr(), std::ptr::null()), QE_OK);
             let img = qe_session_render_page(s, 0, 0.5);
             qe_image_free(img);
             qe_session_free(s);
@@ -118,7 +118,7 @@ fn failed_opens_and_errors_do_not_grow() {
     let g = growth(
         || unsafe {
             for _ in 0..100 {
-                assert_ne!(qe_session_open(s, bad_c.as_ptr()), QE_OK);
+                assert_ne!(qe_session_open(s, bad_c.as_ptr(), std::ptr::null()), QE_OK);
                 let _ = CStr::from_ptr(qe_session_error(s));
                 assert_ne!(qe_session_run(s, nope.as_ptr(), std::ptr::null()), QE_OK);
             }
@@ -161,7 +161,7 @@ fn editing_and_undoing_for_a_long_time_stays_bounded() {
 fn the_detector_notices_a_deliberate_leak() {
     let _serial = serial();
     let s = qe_session_new();
-    unsafe { assert_eq!(qe_session_open(s, sample().as_ptr()), QE_OK) };
+    unsafe { assert_eq!(qe_session_open(s, sample().as_ptr(), std::ptr::null()), QE_OK) };
     let g = growth(
         || unsafe {
             let img = qe_session_render_page(s, 0, 0.5);

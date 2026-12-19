@@ -396,6 +396,7 @@ void test_saving () {
         ok = win.save_as_path.end (res);
         done = true;
     });
+    ((Gtk.Dialog) wait_dialog (win)).response (1);
     assert (wait_until (() => done));
     assert (ok);
     assert (view.edit_state.path == odt);
@@ -438,6 +439,160 @@ void test_saving () {
     // Discard the unsaved edit so closing does not ask.
     win.force_close ();
     DirUtils.remove (dir); // best effort: leaves files; the temp dir is per-run
+}
+
+/** The newest visible dialog (any window that is not a document window), once there is one. */
+Gtk.Window wait_dialog (Gtk.Window parent) {
+    Gtk.Window? found = null;
+    assert (wait_until (() => {
+        var all = Gtk.Window.list_toplevels ();
+        foreach (var widget in all) {
+            var window = widget as Gtk.Window;
+            if (window is Gtk.Dialog && window.visible && window.transient_for == parent) {
+                found = window;
+            }
+        }
+        return found != null;
+    }));
+    return found;
+}
+
+Gtk.Widget? find_type (Gtk.Widget widget, Type type) {
+    if (widget.get_type ().is_a (type)) {
+        return widget;
+    }
+    for (var child = widget.get_first_child (); child != null; child = child.get_next_sibling ()) {
+        var found = find_type (child, type);
+        if (found != null) {
+            return found;
+        }
+    }
+    return null;
+}
+
+string document_text (DocumentView view) {
+    string? text = null;
+    view.run.begin ("select.all", null, false);
+    view.run.begin ("edit.copy", null, false, (obj, res) => {
+        var result = view.run.end (res);
+        if (result.result == null) {
+            text = "";
+            return;
+        }
+        try {
+            var parser = new Json.Parser ();
+            parser.load_from_data (result.result);
+            text = parser.get_root ().get_object ().get_string_member ("text");
+        } catch (Error e) {
+            error ("%s", e.message);
+        }
+    });
+    assert (wait_until (() => text != null));
+    return text;
+}
+
+MainWindow blank_window () {
+    var app = shared_app ();
+    var win = new MainWindow (app);
+    win.default_width = 900;
+    win.default_height = 720;
+    app.add_window (win);
+    win.present ();
+    win.start_new ();
+    assert (wait_until (() => win.document_view.page_count == 1 && win.document_view.edit_state != null));
+    return win;
+}
+
+void test_data_loss () {
+    var win = blank_window ();
+    var view = win.document_view;
+
+    // --- Page Setup, Apply with nothing changed, keeps the margins -----------------------------
+    win.activate_action ("page-setup", null);
+    ((Gtk.Dialog) wait_dialog (win)).response (Gtk.ResponseType.ACCEPT);
+    spin (1500);
+    assert (view.edit_state.margin_left == 72 && view.edit_state.margin_right == 72);
+
+    // --- a paper size change is undone on screen too -------------------------------------------
+    var width = view.page_sizes[0].width;
+    yield_run (view, "layout.size", "{\"name\":\"A5\"}");
+    assert (wait_until (() => view.page_sizes[0].width < width));
+    yield_run (view, "edit.undo", "{}");
+    assert (wait_until (() => view.page_sizes[0].width == width));
+
+    // --- pasting takes only what is on the clipboard -------------------------------------------
+    var html = new StringBuilder ("<p>");
+    for (int i = 0; i < 20; i++) {
+        view.run.begin ("select.all", null, false);
+        view.run.begin ("text.backspace", null, false);
+        spin (100);
+        var expected = string.nfill (i * 97 + 1, 'w');
+        var markup = "<p>" + expected + "</p>";
+        var providers = new Gdk.ContentProvider[] {
+            new Gdk.ContentProvider.for_bytes ("text/plain;charset=utf-8", new Bytes (expected.data)),
+            new Gdk.ContentProvider.for_bytes ("text/html", new Bytes (markup.data))
+        };
+        view.get_clipboard ().set_content (new Gdk.ContentProvider.union (providers));
+        var rev = view.edit_state.revision;
+        view.paste ();
+        wait_until (() => view.edit_state.revision != rev, 5000);
+        spin (100);
+        var got = document_text (view).strip ();
+        if (got != expected) {
+            error ("paste %d: %d characters expected, got %d ending %s", i, expected.length, got.length,
+                   got.substring (int.max (0, got.length - 40)).escape ());
+        }
+    }
+
+    // --- RTF drops formatting: ask before saving it --------------------------------------------
+    var dir = "";
+    try {
+        dir = DirUtils.make_tmp ("quill-ui-loss-XXXXXX");
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+    var rtf = Path.build_filename (dir, "lossy.rtf");
+    win.save_as_path.begin (rtf);
+    var warning_dialog = (Gtk.Dialog) wait_dialog (win);
+    warning_dialog.response (0);
+    spin (300);
+    assert (!FileUtils.test (rtf, FileTest.EXISTS));
+
+    // --- an encrypted document asks for its password and opens ---------------------------------
+    var locked = Path.build_filename (dir, "locked.docx");
+    yield_run (view, "file.encrypt", "{\"password\":\"pw123\"}");
+    bool done = false;
+    win.save_as_path.begin (locked, (obj, res) => {
+        assert (win.save_as_path.end (res));
+        done = true;
+    });
+    assert (wait_until (() => done));
+    win.force_close ();
+
+    var app = shared_app ();
+    var other = new MainWindow (app);
+    app.add_window (other);
+    other.present ();
+    other.open_file (File.new_for_path (locked));
+    var prompt = (Gtk.Dialog) wait_dialog (other);
+    var entry = find_type (prompt, typeof (Gtk.PasswordEntry)) as Gtk.PasswordEntry;
+    assert (entry != null);
+    screenshot_window (prompt, "50-password.png");
+    entry.text = "wrong";
+    prompt.response (1);
+    spin (500);
+    prompt = (Gtk.Dialog) wait_dialog (other);
+    entry = find_type (prompt, typeof (Gtk.PasswordEntry)) as Gtk.PasswordEntry;
+    entry.text = "pw123";
+    prompt.response (1);
+    assert (wait_until (() => other.document_view.page_count > 0 && other.document_view.edit_state != null));
+    assert (document_text (other.document_view).strip ().has_prefix ("www"));
+    other.force_close ();
+}
+
+void screenshot_window (Gtk.Window window, string name) {
+    spin (300);
+    screenshot (window, name);
 }
 
 void yield_run (DocumentView view, string command, string params) {
@@ -1063,6 +1218,7 @@ int main (string[] args) {
     Test.add_func ("/ui/open-zoom-scroll", test_open_zoom_scroll);
     Test.add_func ("/ui/editing", test_editing);
     Test.add_func ("/ui/saving", test_saving);
+    Test.add_func ("/ui/data-loss", test_data_loss);
     Test.add_func ("/ui/new-document", test_new_document);
     Test.add_func ("/ui/ruler", test_ruler);
     Test.add_func ("/ui/split-views", test_split_views);

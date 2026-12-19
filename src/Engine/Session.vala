@@ -18,6 +18,8 @@ public class Quill.Engine.Session : OculusCraft.EngineSession {
     public class OpenResult : Object {
         public bool ok { get; set; }
         public string? error { get; set; }
+        /** The file is password-protected and `open` was given no password, or a wrong one. */
+        public bool needs_password { get; set; }
         public PageSize[] sizes { get; set; default = {}; }
         public EditState? state { get; set; }
     }
@@ -41,6 +43,25 @@ public class Quill.Engine.Session : OculusCraft.EngineSession {
     }
 
     private int known_pages = 0;
+    private PageSize[] known_sizes = {};
+    private uint64 known_revision = 0;
+
+    private void remember_sizes (PageSize[] sizes) {
+        known_sizes = sizes;
+        known_pages = sizes.length;
+    }
+
+    private static bool same_sizes (PageSize[] a, PageSize[] b) {
+        if (a.length != b.length) {
+            return false;
+        }
+        for (int i = 0; i < a.length; i++) {
+            if (a[i].width != b[i].width || a[i].height != b[i].height) {
+                return false;
+            }
+        }
+        return true;
+    }
 
     private delegate void JobFunc (QuillEngine.Session handle);
 
@@ -66,19 +87,20 @@ public class Quill.Engine.Session : OculusCraft.EngineSession {
      * Opens a document, replacing the current one. On failure the previous document is kept and
      * `ok` is false with an `error` message.
      */
-    public async OpenResult open (string path) {
+    public async OpenResult open (string path, string? password = null) {
         var result = new OpenResult ();
         yield on_engine ((handle) => {
-            var status = handle.open (path);
+            var status = handle.open (path, password);
             if (status == QuillEngine.Status.OK) {
                 result.ok = true;
                 result.sizes = read_sizes (handle);
-                known_pages = result.sizes.length;
+                remember_sizes (result.sizes);
                 var state = EditState.parse (handle.get_state () ?? "");
                 result.state = state;
             } else {
                 result.ok = false;
                 result.error = handle.error ();
+                result.needs_password = status == QuillEngine.Status.EPASSWORD;
             }
         });
         return result;
@@ -95,7 +117,7 @@ public class Quill.Engine.Session : OculusCraft.EngineSession {
             if (status == QuillEngine.Status.OK) {
                 result.ok = true;
                 result.sizes = read_sizes (handle);
-                known_pages = result.sizes.length;
+                remember_sizes (result.sizes);
                 result.state = EditState.parse (handle.get_state () ?? "");
             } else {
                 result.ok = false;
@@ -169,11 +191,17 @@ public class Quill.Engine.Session : OculusCraft.EngineSession {
                 result.error = handle.error () ?? "unknown error";
             }
             result.state = EditState.parse (handle.get_state () ?? "");
-            // View and layout commands can resize pages without changing how many there are.
+            // Pages can be resized without changing how many there are: a view or paper change,
+            // and also undoing one. So the sizes are compared whenever the document changes.
             var relayout = command.has_prefix ("view.") || command.has_prefix ("layout.");
-            if (result.state != null && (result.state.pages != known_pages || relayout)) {
-                result.sizes = read_sizes (handle);
-                known_pages = result.sizes.length;
+            if (result.state != null && (result.state.pages != known_pages || relayout
+                                         || result.state.revision != known_revision)) {
+                var sizes = read_sizes (handle);
+                if (relayout || !same_sizes (sizes, known_sizes)) {
+                    result.sizes = sizes;
+                }
+                remember_sizes (sizes);
+                known_revision = result.state.revision;
             }
         });
         return result;

@@ -93,21 +93,23 @@ namespace Quill.PageDialogs {
         var dialog = new Panel (_("Page Setup"), form, 0, _("Apply"));
         dialog.applied.connect (() => {
             apply_page_setup.begin (view, PAPER_NAMES[paper.selected], orientation.selected == 1,
-                { top.value * 72, bottom.value * 72, left.value * 72, right.value * 72 },
+                top.value * 72, bottom.value * 72, left.value * 72, right.value * 72,
                 (int) count.value, gap.value * 72, line.active, make_default.active);
         });
         dialog.show_over (parent);
         form.child_focus (Gtk.DirectionType.TAB_FORWARD);
     }
 
-    private async void apply_page_setup (DocumentView view, string paper, bool landscape, double[] m,
+    // Scalars, not an array: an async method does not keep a caller's array alive past its first yield.
+    private async void apply_page_setup (DocumentView view, string paper, bool landscape,
+                                         double top, double bottom, double left, double right,
                                          int columns, double space, bool separator, bool make_default) {
         // The size is set upright and then rotated, so the orientation always wins.
         yield view.run ("layout.size", "{\"name\":\"%s\"}".printf (paper), false);
         yield view.run ("layout.orientation",
             "{\"value\":\"%s\"}".printf (landscape ? "landscape" : "portrait"), false);
         yield view.run ("layout.margins", "{\"top\":%s,\"bottom\":%s,\"left\":%s,\"right\":%s}".printf (
-            num (m[0]), num (m[1]), num (m[2]), num (m[3])), false);
+            num (top), num (bottom), num (left), num (right)), false);
         yield view.run ("layout.columns", "{\"count\":%d,\"space\":%s,\"separator\":%s}".printf (
             columns, num (space), separator ? "true" : "false"), true);
         if (make_default) {
