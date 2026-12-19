@@ -590,6 +590,62 @@ void test_data_loss () {
     other.force_close ();
 }
 
+/** How many pixels of the window are clearly blue (the selection over white paper). */
+int blue_pixels (Gtk.Window window, Gtk.Widget widget) {
+    var paintable = new Gtk.WidgetPaintable (widget);
+    var snapshot = new Gtk.Snapshot ();
+    paintable.snapshot (snapshot, widget.get_width (), widget.get_height ());
+    var texture = window.get_renderer ().render_texture (snapshot.free_to_node (), null);
+    var data = new uint8[texture.width * texture.height * 4];
+    texture.download (data, texture.width * 4);
+    var count = 0;
+    for (var i = 0; i < data.length; i += 4) {
+        // Premultiplied BGRA.
+        if (data[i] > 180 && data[i + 2] + 40 < data[i]) {
+            count++;
+        }
+    }
+    return count;
+}
+
+void test_selection_visible () {
+    var win = blank_window ();
+    var view = win.document_view;
+    view.commit_text ("Some words to select, long enough to cover a good part of the line.");
+    spin (800);
+    var page = view.page_at (0);
+    var before = blue_pixels (win, page);
+    view.run.begin ("select.all", null, false);
+    spin (800);
+    screenshot (win, "51-selection.png");
+    var after = blue_pixels (win, page);
+    if (after < before + 1000) {
+        error ("selection is not visible: %d blue pixels before, %d after", before, after);
+    }
+    win.force_close ();
+}
+
+void test_leave_header () {
+    var win = blank_window ();
+    var view = win.document_view;
+    view.commit_text ("Body");
+    spin (500);
+    var px_per_pt = view.zoom * 96.0 / 72.0;
+
+    // A footer made from the menu is left by clicking in the text.
+    yield_run (view, "insert.editFooter", "{}");
+    assert (view.edit_state.story == "footer");
+    view.click_at.begin (0, 150, 300);
+    assert (wait_until (() => view.edit_state.story == null));
+
+    // And Escape leaves a footnote.
+    yield_run (view, "references.footnote", "{}");
+    assert (view.edit_state.story == "footnote");
+    view.press_key (Gdk.Key.Escape);
+    assert (wait_until (() => view.edit_state.story == null));
+    win.force_close ();
+}
+
 void screenshot_window (Gtk.Window window, string name) {
     spin (300);
     screenshot (window, name);
@@ -1219,6 +1275,8 @@ int main (string[] args) {
     Test.add_func ("/ui/editing", test_editing);
     Test.add_func ("/ui/saving", test_saving);
     Test.add_func ("/ui/data-loss", test_data_loss);
+    Test.add_func ("/ui/selection-visible", test_selection_visible);
+    Test.add_func ("/ui/leave-header", test_leave_header);
     Test.add_func ("/ui/new-document", test_new_document);
     Test.add_func ("/ui/ruler", test_ruler);
     Test.add_func ("/ui/split-views", test_split_views);

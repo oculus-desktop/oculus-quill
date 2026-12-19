@@ -34,6 +34,8 @@ pub const QE_EPASSWORD: i32 = 4;
 pub struct QeSession {
     session: Session,
     path: Option<String>,
+    /// Where the caret last was in the body, to go back to from a footnote or a text box.
+    body_return: Option<wordcraft_engine::Selection>,
     /// The last error, and the JSON result of the last successful `qe_session_run`.
     slot: Slot,
 }
@@ -99,7 +101,7 @@ pub extern "C" fn qe_session_new() -> *mut QeSession {
     catch_unwind(|| {
         // The Normal template and region paper come from the session itself (0.21: `blank_document` is private).
         let session = new_blank_session();
-        Box::into_raw(Box::new(QeSession { session, path: None, slot: Slot::default() }))
+        Box::into_raw(Box::new(QeSession { session, path: None, body_return: None, slot: Slot::default() }))
     })
     .unwrap_or(std::ptr::null_mut())
 }
@@ -140,6 +142,7 @@ pub unsafe extern "C" fn qe_session_open(session: *mut QeSession, path: *const c
             q.session.password = password.filter(|_| encrypted).map(io::Password::new);
             q.session.path = Some(path_str.into());
             q.path = Some(path_str.to_owned());
+            q.body_return = None;
             QE_OK
         }
         Ok(Err(e)) => {
@@ -187,6 +190,7 @@ pub unsafe extern "C" fn qe_session_new_document(session: *mut QeSession, templa
         Ok(Some(doc)) => {
             q.session = new_session(doc);
             q.path = None;
+            q.body_return = None;
             QE_OK
         }
         Ok(None) => {
@@ -228,6 +232,71 @@ pub unsafe extern "C" fn qe_session_page_count(session: *mut QeSession) -> i32 {
     }
 }
 
+/// What the page is drawn with: paragraph marks when shown, and the body greyed while a header or
+/// footer is being edited, as in Word.
+fn render_options(s: &Session) -> RenderOptions {
+    let mut options = RenderOptions::default();
+    options.display.marks = s.view.marks;
+    options.display.dim_body = s.in_header_footer();
+    options
+}
+
+/// The kind of story the caret is in, when it is not the body.
+fn story_kind(s: &Session) -> Option<&'static str> {
+    use wordcraft_engine::doc::{PartKind, StoryRef};
+    let StoryRef::Part(id) = s.sel.focus.story else { return None };
+    Some(match s.doc.parts.get(&id)?.kind {
+        PartKind::Header => "header",
+        PartKind::Footer => "footer",
+        PartKind::Footnote => "footnote",
+        PartKind::Endnote => "endnote",
+        PartKind::Comment => "comment",
+        PartKind::TextBox => "textbox",
+    })
+}
+
+/// A press on a page puts the caret in whatever story is there: the body, a footnote or a text box.
+/// A double press in the top or bottom margin edits that page's header or footer, and a press
+/// between the margins leaves it again.
+fn click(q: &mut QeSession, page: usize, x: f32, y: f32, extend: bool, double: bool) -> Result<Value, wordcraft_engine::CmdError> {
+    use wordcraft_engine::doc::StoryRef;
+    let s = &mut q.session;
+    let layout = s.layout();
+    let section = s.run("layout.section", &json!({})).unwrap_or(Value::Null);
+    let margin = |key: &str| section[key].as_f64().unwrap_or(72.0) as f32;
+    let height = layout.pages.get(page).map_or(0.0, |p| p.h);
+    let (in_top, in_bottom) = (y < margin("marginTop"), y > height - margin("marginBottom"));
+    let under = layout.story_at(page, x, y).unwrap_or(StoryRef::Body);
+    let at = json!({"page": page, "x": x, "y": y, "extend": extend});
+
+    if !extend && s.in_header_footer() && !in_top && !in_bottom {
+        s.run("insert.closeHeader", &json!({}))?;
+    } else if !extend && double && !s.in_header_footer() && (in_top || in_bottom) && under == StoryRef::Body {
+        let command = if in_top { "insert.editHeader" } else { "insert.editFooter" };
+        s.run(command, &json!({"page": page}))?;
+    }
+    let mut at = at;
+    // Shift-click extends where the caret is; a plain press goes to the story under it.
+    if !extend && !s.in_header_footer() {
+        at["story"] = serde_json::to_value(under).unwrap_or(Value::Null);
+    }
+    s.run("caret.set", &at)
+}
+
+/// Escape: back to the body from a header, footer, footnote or text box.
+fn leave_story(q: &mut QeSession) -> Result<Value, wordcraft_engine::CmdError> {
+    use wordcraft_engine::doc::StoryRef;
+    let s = &mut q.session;
+    if s.in_header_footer() {
+        return s.run("insert.closeHeader", &json!({}));
+    }
+    if s.sel.focus.story != StoryRef::Body {
+        let back = q.body_return.clone().filter(|sel| s.doc.para_at(&sel.focus).is_some());
+        s.sel = back.unwrap_or_else(|| wordcraft_engine::Selection::caret(s.doc.start_of(StoryRef::Body)));
+    }
+    Ok(json!({}))
+}
+
 /// Page size in points (1/72 in). Returns a `QE_*` code.
 ///
 /// # Safety
@@ -262,7 +331,7 @@ pub unsafe extern "C" fn qe_session_render_page(session: *mut QeSession, page: i
     let r = catch_unwind(AssertUnwindSafe(|| {
         let layout = q.session.layout();
         let pg = layout.pages.get(idx)?;
-        let img = render_page(&q.session.doc, pg, scale.clamp(0.1, 8.0), &RenderOptions::default());
+        let img = render_page(&q.session.doc, pg, scale.clamp(0.1, 8.0), &render_options(&q.session));
         Some(QeImage { width: img.width, height: img.height, pixels: img.pixels, revision: q.session.rev() })
     }));
     match r {
@@ -310,7 +379,7 @@ pub unsafe extern "C" fn qe_session_render_tile(
             w.clamp(1, MAX_TILE_SIDE) as u32,
             h.clamp(1, MAX_TILE_SIDE) as u32,
             view,
-            &RenderOptions::default(),
+            &render_options(&q.session),
         );
         Some(QeImage { width: img.width, height: img.height, pixels: img.pixels, revision: q.session.rev() })
     }));
@@ -394,6 +463,29 @@ pub unsafe extern "C" fn qe_session_run(session: *mut QeSession, command: *const
             }
         };
     }
+    // Quill's own commands for moving between the body and the other stories.
+    if command == "quill.click" || command == "quill.leaveStory" {
+        let number = |key: &str| params.get(key).and_then(Value::as_f64).unwrap_or(0.0);
+        let flag = |key: &str| params.get(key).and_then(Value::as_bool).unwrap_or(false);
+        let result = catch_unwind(AssertUnwindSafe(|| match command {
+            "quill.click" => click(q, number("page") as usize, number("x") as f32, number("y") as f32, flag("extend"), flag("double")),
+            _ => leave_story(q),
+        }));
+        return match result {
+            Ok(Ok(value)) => {
+                q.slot.succeed(&value);
+                QE_OK
+            }
+            Ok(Err(e)) => {
+                q.set_error(e.to_string());
+                QE_EENGINE
+            }
+            Err(p) => {
+                q.set_error(panic_message(&p));
+                QE_EPANIC
+            }
+        };
+    }
     // Quill's own command: the keyboard's way to select an object, there being no pointer to press on it.
     if command == "quill.selectNextObject" {
         let backward = params.get("backward").and_then(Value::as_bool).unwrap_or(false);
@@ -423,6 +515,9 @@ pub unsafe extern "C" fn qe_session_run(session: *mut QeSession, command: *const
         None => (command, params),
     };
 
+    if q.session.sel.focus.story == wordcraft_engine::doc::StoryRef::Body {
+        q.body_return = Some(q.session.sel.clone());
+    }
     match catch_unwind(AssertUnwindSafe(|| cloud_save::run(&mut q.session, command, &params))) {
         Ok(Ok(value)) => {
             q.slot.succeed(&value);
@@ -577,6 +672,7 @@ fn state_json(s: &mut Session) -> Value {
     };
     json!({
         "object": object,
+        "story": story_kind(s),
         "accessible": accessible,
         "rev": s.rev(),
         "dirty": s.document_dirty(id),
@@ -765,6 +861,47 @@ mod tests {
             }
         }
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A header, footer, footnote or text box can be left again: by a press in the body or Escape.
+    #[test]
+    fn other_stories_can_be_left() {
+        unsafe {
+            let s = qe_session_new();
+            let run = |command: &str, params: Value| {
+                let command = CString::new(command).unwrap();
+                let params = CString::new(params.to_string()).unwrap();
+                assert_eq!(qe_session_run(s, command.as_ptr(), params.as_ptr()), QE_OK, "{command:?}");
+            };
+            let story = || {
+                let state = qe_session_state(s);
+                let v: Value = serde_json::from_str(CStr::from_ptr(state).to_str().unwrap()).unwrap();
+                qe_string_free(state);
+                v["story"].as_str().unwrap_or("body").to_string()
+            };
+            let body = || {
+                use wordcraft_engine::doc::{Pos, StoryRef};
+                let doc = &(&*s).session.doc;
+                let paths = doc.para_paths(StoryRef::Body).into_iter();
+                paths.filter_map(|p| doc.para_at(&Pos::new(StoryRef::Body, p, 0)).map(|p| p.text.clone())).collect::<String>()
+            };
+            run("text.insert", json!({"text": "Body"}));
+            // Double press in the bottom margin, then a single press in the body.
+            run("quill.click", json!({"page": 0, "x": 300, "y": 760, "double": true}));
+            assert_eq!(story(), "footer");
+            run("text.insert", json!({"text": "Foot"}));
+            run("quill.click", json!({"page": 0, "x": 300, "y": 80}));
+            assert_eq!(story(), "body");
+            run("text.insert", json!({"text": " one"}));
+            for insert in ["references.footnote", "insert.textBox", "insert.editHeader"] {
+                run(insert, json!({}));
+                assert_ne!(story(), "body", "{insert}");
+                run("quill.leaveStory", json!({}));
+                assert_eq!(story(), "body", "{insert}");
+            }
+            assert!(body().contains("Body one") && !body().contains("Foot"), "{}", body());
+            qe_session_free(s);
+        }
     }
 
     #[test]

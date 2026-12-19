@@ -15,9 +15,7 @@ namespace Quill.Style {
     /** Loads the app's CSS (the shared rules come from liboculuscraft). Call once the display exists. */
     public void load () {
         OculusCraft.Style.load ("quill", """
-            /* The selection and handles are drawn in this colour: the theme's accent. */
             quill-page {
-                color: @accent_color;
                 box-shadow: 0 0 0 1px alpha(black, 0.10),
                             0 1px 3px alpha(black, 0.16),
                             0 6px 18px alpha(black, 0.16);

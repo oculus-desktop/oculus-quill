@@ -66,6 +66,7 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
     private int64 reveal_until = 0;
 
     private Gtk.IMMulticontext im;
+    private Gtk.Button leave_button;
     private OculusCraft.FindBar find_bar;
     private bool painter_armed = false;
     private FormatBar format_bar;
@@ -139,6 +140,21 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
             vexpand = true
         };
         page_bar = new Granite.OverlayBar (overlay);
+        // The way back to the text while a header, footer, footnote or text box is being edited.
+        leave_button = new Gtk.Button () {
+            halign = Gtk.Align.CENTER,
+            valign = Gtk.Align.START,
+            margin_top = 6,
+            visible = false,
+            focus_on_click = false,
+            tooltip_text = _("Escape")
+        };
+        leave_button.add_css_class ("osd");
+        leave_button.clicked.connect (() => {
+            leave_story ();
+            canvas.grab_focus ();
+        });
+        overlay.add_overlay (leave_button);
         append (overlay);
         setup_input ();
 
@@ -625,6 +641,16 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
     private void apply_state (Engine.EditState state, Engine.Session.PageSize[]? new_sizes, bool reveal) {
         var old = edit_state;
         edit_state = state;
+        leave_button.visible = state.story != null;
+        leave_button.label = state.story == "header" || state.story == "footer"
+            ? _("Close Header and Footer") : _("Back to Text");
+        if (old != null && old.story != state.story) {
+            // The body is greyed while a header or footer is edited, at the same revision.
+            foreach (var page in pages) {
+                page.release ();
+            }
+            schedule_refresh (0);
+        }
         canvas.sync (state.accessible_text, state.accessible_caret, state.accessible_anchor);
 
         if (new_sizes != null) {
@@ -1547,6 +1573,17 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
                 }
                 return false;
             case Gdk.Key.Escape:
+                if (find_bar.hide_bar ()) {
+                    return true;
+                }
+                if (edit_state.has_selection && !edit_state.object_selected) {
+                    run.begin ("select.collapse");
+                    return true;
+                }
+                if (edit_state.story != null) {
+                    leave_story ();
+                    return true;
+                }
                 if (edit_state.has_selection) {
                     run.begin ("select.collapse");
                     return true;
@@ -1648,7 +1685,7 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
                 return;
             }
         }
-        yield run ("caret.set", point_params (page, px, py, shift), false);
+        yield run ("quill.click", point_params (page, px, py, shift), false);
     }
 
     /** A press on the selected object's handle resizes it, and on its body moves it. */
@@ -1756,8 +1793,21 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
     }
 
     private async void select_unit (int page, double px, double py, string command) {
-        yield run ("caret.set", point_params (page, px, py, false), false);
-        yield run (command, null, false);
+        var before = edit_state.story;
+        var params = point_params (page, px, py, false);
+        if (command == "select.word") {
+            params = params.substring (0, params.length - 1) + ",\"double\":true}";
+        }
+        yield run ("quill.click", params, false);
+        // A double press that opened a header or footer puts the caret there; there is no word to take.
+        if (edit_state.story == before || edit_state.story == null) {
+            yield run (command, null, false);
+        }
+    }
+
+    /** Puts the caret back in the body text. */
+    public void leave_story () {
+        run.begin ("quill.leaveStory");
     }
 
     private Gdk.ModifierType get_current_modifiers () {

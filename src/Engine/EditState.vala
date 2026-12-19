@@ -68,6 +68,8 @@ public class Quill.Engine.EditState : Object {
     public int list_level { get; private set; }
     /** Paragraph style id at the caret ("Heading1", "Normal", …), or null. */
     public string? paragraph_style { get; private set; }
+    /** "header", "footer", "footnote", "endnote", "comment" or "textbox"; null in the body. */
+    public string? story { get; private set; }
     /** The caret is inside a table cell. */
     public bool in_table { get; private set; }
     /** The paragraph at the caret, with the caret and selection anchor in it, in characters. */
@@ -150,6 +152,7 @@ public class Quill.Engine.EditState : Object {
         }
 
         s.in_table = o.get_boolean_member_with_default ("in_table", false);
+        s.story = string_member (o, "story");
         if (o.has_member ("accessible") && o.get_member ("accessible").get_node_type () == Json.NodeType.OBJECT) {
             var a = o.get_object_member ("accessible");
             s.accessible_text = string_member (a, "text") ?? "";

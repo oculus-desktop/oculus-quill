@@ -245,6 +245,20 @@ public class Quill.PageWidget : Gtk.Widget {
         minimum_baseline = natural_baseline = -1;
     }
 
+    // The colour of the selection, the handles and the drag outline. It is looked up by name: a theme
+    // that leaves the accent pale or grey would make them invisible on the white page.
+    private Gdk.RGBA highlight_color () {
+        Gdk.RGBA found;
+        if (get_style_context ().lookup_color ("accent_color", out found)) {
+            var hi = float.max (found.red, float.max (found.green, found.blue));
+            var lo = float.min (found.red, float.min (found.green, found.blue));
+            if (hi - lo > 0.25f) {
+                return found;
+            }
+        }
+        return Gdk.RGBA () { red = 0.21f, green = 0.54f, blue = 0.90f, alpha = 1 };
+    }
+
     public override void snapshot (Gtk.Snapshot snapshot) {
         var bounds = Graphene.Rect ().init (0, 0, get_width (), get_height ());
 
@@ -263,7 +277,7 @@ public class Quill.PageWidget : Gtk.Widget {
 
         // Selection: the accent colour, see-through so the text stays readable.
         if (has_object) {
-            var accent = get_color ();
+            var accent = highlight_color ();
             var frame = Graphene.Rect ().init ((float) (object_rect.x * px_per_pt), (float) (object_rect.y * px_per_pt),
                 (float) (object_rect.w * px_per_pt), (float) (object_rect.h * px_per_pt));
             var colors = new Gdk.RGBA[] { accent, accent, accent, accent };
@@ -279,7 +293,7 @@ public class Quill.PageWidget : Gtk.Widget {
                 snapshot.append_border (Gsk.RoundedRect ().init_from_rect (box, 0), widths, colors);
             }
         } else if (selection.length > 0) {
-            var accent = get_color ();
+            var accent = highlight_color ();
             accent.alpha = 0.32f;
             foreach (var r in selection) {
                 snapshot.append_color (accent, Graphene.Rect ().init (
@@ -289,7 +303,7 @@ public class Quill.PageWidget : Gtk.Widget {
         }
 
         if (has_ghost) {
-            var accent = get_color ();
+            var accent = highlight_color ();
             var frame = Graphene.Rect ().init ((float) (ghost_rect.x * px_per_pt), (float) (ghost_rect.y * px_per_pt),
                 (float) (ghost_rect.w * px_per_pt), (float) (ghost_rect.h * px_per_pt));
             var fill = accent;
