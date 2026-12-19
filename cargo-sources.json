@@ -14,8 +14,8 @@
     {
         "type": "git",
         "url": "https://github.com/oculus-desktop/wordcraft",
-        "commit": "5c609235933e467d70cf794c3bb7720f89ca1d4e",
-        "dest": "flatpak-cargo/git/wordcraft-5c60923"
+        "commit": "30871b91490414fddf88809dd3e608101d47005d",
+        "dest": "flatpak-cargo/git/wordcraft-30871b9"
     },
     {
         "type": "archive",
@@ -4598,7 +4598,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/wordcraft-5c60923/crates/doc\" \"cargo/vendor/wordcraft-doc\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/wordcraft-30871b9/crates/doc\" \"cargo/vendor/wordcraft-doc\""
         ]
     },
     {
@@ -4616,7 +4616,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/wordcraft-5c60923/crates/docbin\" \"cargo/vendor/wordcraft-docbin\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/wordcraft-30871b9/crates/docbin\" \"cargo/vendor/wordcraft-docbin\""
         ]
     },
     {
@@ -4634,7 +4634,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/wordcraft-5c60923/crates/docx\" \"cargo/vendor/wordcraft-docx\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/wordcraft-30871b9/crates/docx\" \"cargo/vendor/wordcraft-docx\""
         ]
     },
     {
@@ -4652,7 +4652,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/wordcraft-5c60923/crates/engine\" \"cargo/vendor/wordcraft-engine\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/wordcraft-30871b9/crates/engine\" \"cargo/vendor/wordcraft-engine\""
         ]
     },
     {
@@ -4670,7 +4670,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/wordcraft-5c60923/crates/fonts\" \"cargo/vendor/wordcraft-fonts\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/wordcraft-30871b9/crates/fonts\" \"cargo/vendor/wordcraft-fonts\""
         ]
     },
     {
@@ -4688,7 +4688,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/wordcraft-5c60923/crates/formats\" \"cargo/vendor/wordcraft-formats\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/wordcraft-30871b9/crates/formats\" \"cargo/vendor/wordcraft-formats\""
         ]
     },
     {
@@ -4706,7 +4706,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/wordcraft-5c60923/crates/geom\" \"cargo/vendor/wordcraft-geom\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/wordcraft-30871b9/crates/geom\" \"cargo/vendor/wordcraft-geom\""
         ]
     },
     {
@@ -4724,7 +4724,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/wordcraft-5c60923/crates/layout\" \"cargo/vendor/wordcraft-layout\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/wordcraft-30871b9/crates/layout\" \"cargo/vendor/wordcraft-layout\""
         ]
     },
     {
@@ -4742,7 +4742,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/wordcraft-5c60923/crates/pdf\" \"cargo/vendor/wordcraft-pdf\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/wordcraft-30871b9/crates/pdf\" \"cargo/vendor/wordcraft-pdf\""
         ]
     },
     {
@@ -4760,7 +4760,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/wordcraft-5c60923/crates/render\" \"cargo/vendor/wordcraft-render\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/wordcraft-30871b9/crates/render\" \"cargo/vendor/wordcraft-render\""
         ]
     },
     {
@@ -5076,7 +5076,7 @@
     },
     {
         "type": "inline",
-        "contents": "[source.vendored-sources]\ndirectory = \"cargo/vendor\"\n\n[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.\"https://github.com/oculus-desktop/craft-libs\"]\ngit = \"https://github.com/oculus-desktop/craft-libs\"\nreplace-with = \"vendored-sources\"\nrev = \"f681f920388615ec7ed689005c9643a38836b848\"\n\n[source.\"https://github.com/oculus-desktop/oculus-craft\"]\ngit = \"https://github.com/oculus-desktop/oculus-craft\"\nreplace-with = \"vendored-sources\"\nrev = \"19c37186595fcac113729b8454c077d552e12054\"\n\n[source.\"https://github.com/oculus-desktop/wordcraft\"]\ngit = \"https://github.com/oculus-desktop/wordcraft\"\nreplace-with = \"vendored-sources\"\nrev = \"5c609235933e467d70cf794c3bb7720f89ca1d4e\"\n",
+        "contents": "[source.vendored-sources]\ndirectory = \"cargo/vendor\"\n\n[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.\"https://github.com/oculus-desktop/craft-libs\"]\ngit = \"https://github.com/oculus-desktop/craft-libs\"\nreplace-with = \"vendored-sources\"\nrev = \"f681f920388615ec7ed689005c9643a38836b848\"\n\n[source.\"https://github.com/oculus-desktop/oculus-craft\"]\ngit = \"https://github.com/oculus-desktop/oculus-craft\"\nreplace-with = \"vendored-sources\"\nrev = \"19c37186595fcac113729b8454c077d552e12054\"\n\n[source.\"https://github.com/oculus-desktop/wordcraft\"]\ngit = \"https://github.com/oculus-desktop/wordcraft\"\nreplace-with = \"vendored-sources\"\nrev = \"30871b91490414fddf88809dd3e608101d47005d\"\n",
         "dest": "cargo",
         "dest-filename": "config"
     }

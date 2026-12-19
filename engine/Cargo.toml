@@ -14,7 +14,7 @@ crate-type = ["cdylib", "rlib"]
 # Bump deliberately, rebuild, and re-run `cargo test`. Notices live in THIRD-PARTY.md.
 [dependencies]
 oculus-craft-ffi = { git = "https://github.com/oculus-desktop/oculus-craft", rev = "19c37186595fcac113729b8454c077d552e12054" }
-wordcraft-engine = { git = "https://github.com/oculus-desktop/wordcraft", rev = "5c609235933e467d70cf794c3bb7720f89ca1d4e" }
+wordcraft-engine = { git = "https://github.com/oculus-desktop/wordcraft", rev = "30871b91490414fddf88809dd3e608101d47005d" }
 serde_json = "1"
 # The same kurbo vello_cpu (WordCraft's rasteriser) uses: `render_region` takes its `Affine`.
 kurbo = "0.13"
