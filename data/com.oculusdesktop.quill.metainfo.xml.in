@@ -87,6 +87,20 @@
   </developer>
 
   <releases>
+    <release version="0.5.0" date="2026-12-19">
+      <description>
+        <p>Fixes data loss and crashes, and adds missing editing tools:</p>
+        <ul>
+          <li>Page Setup no longer zeroes margins, and pasting no longer crashes</li>
+          <li>Password-protected documents open and stay protected when saved</li>
+          <li>Keeps more formatting when saving Word, OpenDocument and Rich Text files, with a warning before lossy formats</li>
+          <li>Table column widths, borders, shading and cell splitting</li>
+          <li>Comment replies, cross-references, document properties and version history</li>
+          <li>Edit headers and footers on the page, with Page X of Y</li>
+          <li>Fewer clicks for common tasks, clearer selection, and many smaller fixes</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.4.0" date="2026-12-17">
       <description>
         <p>New design and formatting tools:</p>
