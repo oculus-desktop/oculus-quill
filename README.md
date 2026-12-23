@@ -96,3 +96,15 @@ cd engine && cargo run --release --example render_page -- tests/fixtures/sample.
 ```
 
 See THIRD-PARTY.md for upstream notices and how to bump WordCraft.
+
+## Ask (AI help)
+
+Ctrl+Alt+A, or Ask in the Panes menu, opens the Ask pane on the right (`Marble.AskPanel`). Select
+text, then type what should change or press Shorten, Fix grammar, More formal, Friendlier or Summarize. The model's
+answer appears in the pane and **nothing in the document changes until you press Replace Selection**; that is one undo
+step. Only the selected text and your question go to the model, and only when you press Ask. The model runs on this
+computer through `oculus-models`. If the selection changed after you asked, Replace refuses instead of editing the wrong
+words. Text in the selection is treated as text to edit, never as instructions.
+
+Not done: suggestions that show a diff, comments or tracked changes instead of replacement, Ask for the whole document, and
+drafting from a prompt with no selection.

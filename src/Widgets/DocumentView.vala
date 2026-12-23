@@ -926,6 +926,34 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
         copy_selection.begin (false);
     }
 
+    /** The selected text as plain text, or "" when nothing is selected. Does not touch the clipboard. */
+    public async string selected_text () {
+        if (!has_selection) {
+            return "";
+        }
+        var result = yield run ("edit.copy", null, false);
+        if (!result.ok || result.result == null) {
+            return "";
+        }
+        try {
+            var parser = new Json.Parser ();
+            parser.load_from_data (result.result);
+            return parser.get_root ().get_object ().get_string_member_with_default ("text", "");
+        } catch (Error e) {
+            debug ("bad copy result: %s", e.message);
+            return "";
+        }
+    }
+
+    /** Types text over the selection, as one undoable step. False when there is no selection to replace. */
+    public async bool replace_selection (string text) {
+        if (!has_selection) {
+            return false;
+        }
+        var result = yield run ("text.insert", json_text (text));
+        return result.ok;
+    }
+
     public void cut () {
         copy_selection.begin (true);
     }

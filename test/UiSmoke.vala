@@ -632,6 +632,55 @@ void test_selection_visible () {
     win.force_close ();
 }
 
+/** Ask's two document operations: the selected text, and replacing it as one undoable step. */
+void test_ask_selection () {
+    var win = blank_window ();
+    var view = win.document_view;
+    view.commit_text ("The meeting is on the third of May.");
+    spin (500);
+
+    // Nothing selected: no text, and nothing to replace
+    string none = null;
+    view.selected_text.begin ((o, r) => none = view.selected_text.end (r));
+    assert (wait_until (() => none != null));
+    assert (none == "");
+    bool refused = true;
+    bool done = false;
+    view.replace_selection.begin ("x", (o, r) => {
+        refused = !view.replace_selection.end (r);
+        done = true;
+    });
+    assert (wait_until (() => done));
+    assert (refused);
+    assert (document_text (view).strip () == "The meeting is on the third of May.");
+
+    yield_run (view, "select.all", "{}");
+    string got = null;
+    view.selected_text.begin ((o, r) => got = view.selected_text.end (r));
+    assert (wait_until (() => got != null));
+    assert (got.strip () == "The meeting is on the third of May.");
+
+    bool replaced = false;
+    done = false;
+    view.replace_selection.begin ("The meeting is on 3 May.", (o, r) => {
+        replaced = view.replace_selection.end (r);
+        done = true;
+    });
+    assert (wait_until (() => done));
+    assert (replaced);
+    assert (wait_until (() => document_text (view).strip () == "The meeting is on 3 May."));
+
+    // One undo puts the original back
+    yield_run (view, "edit.undo", "{}");
+    assert (wait_until (() => document_text (view).strip () == "The meeting is on the third of May."));
+
+    // The Ask pane opens beside the page (no model service here, so it shows the "turn on AI" prompt)
+    win.activate_action ("ask", null);
+    spin (600);
+    screenshot (win, "ask-pane.png");
+    win.force_close ();
+}
+
 void test_leave_header () {
     var win = blank_window ();
     var view = win.document_view;
@@ -1460,6 +1509,7 @@ int main (string[] args) {
     Test.add_func ("/ui/saving", test_saving);
     Test.add_func ("/ui/data-loss", test_data_loss);
     Test.add_func ("/ui/selection-visible", test_selection_visible);
+    Test.add_func ("/ui/ask-selection", test_ask_selection);
     Test.add_func ("/ui/leave-header", test_leave_header);
     Test.add_func ("/ui/menu-parity", test_menu_parity);
     Test.add_func ("/ui/document-tools", test_document_tools);

@@ -52,6 +52,7 @@ public class Quill.Application : OculusCraft.Application {
         set_accels_for_action ("win.read-aloud", { "<Control><Alt>r" });
         set_accels_for_action ("win.print", { "<Control>p" });
         set_accels_for_action ("win.navigation", { "F8" });
+        set_accels_for_action ("win.ask", { "<Control><Alt>a" });
         set_accels_for_action ("win.track-changes", { "<Control><Shift>e" });
         set_accels_for_action ("win.new-comment", { "<Control><Alt>m" });
         set_accels_for_action ("win.paragraph-marks", { "<Control><Shift>8" });
