@@ -68,6 +68,7 @@ app_deps = [
     dependency('json-glib-1.0'),
     dependency('granite-9'),
     dependency('marble-9'),
+    dependency('marble-core-1'),
     oculuscraft_dep,
     dependency('gtk4', version: '>= 4.12'),
     dependency('libadwaita-1', version: '>=1.8.0'),

@@ -415,6 +415,14 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
             ask_split.show_sidebar = value.get_boolean ();
             ask.set_state (value);
         });
+        // With AI off the action is disabled (so its shortcut does nothing) and the menu item is hidden, not greyed.
+        var ai_gate = Marble.AiGate.get_default ();
+        ai_gate.bind_property ("available", ask, "enabled", BindingFlags.SYNC_CREATE);
+        ai_gate.notify["available"].connect (() => {
+            if (!ai_gate.available) {
+                ask.change_state (new Variant.boolean (false));
+            }
+        });
         add_action (ask);
         var navigation = new SimpleAction.stateful ("navigation", null, new Variant.boolean (false));
         navigation.change_state.connect ((value) => {
@@ -840,7 +848,11 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
         view.append_section (null, screen);
         var panes = new Menu ();
         panes.append (_("Navigation Pane"), "win.navigation");
-        panes.append (_("Ask"), "win.ask");
+        {
+            var ask_item = new MenuItem (_("Ask"), "win.ask");
+            ask_item.set_attribute ("hidden-when", "s", "action-disabled");
+            panes.append_item (ask_item);
+        }
         panes.append (_("Split"), "win.split");
         panes.append (_("View Side by Side"), "win.side-by-side");
         panes.append (_("Synchronous Scrolling"), "win.sync-scroll");
@@ -1518,7 +1530,9 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
         grid.shortcut (_("Heading 3"), "win.heading3", null);
         grid.shortcut (_("Go to Page…"), "win.goto-page", null);
         grid.shortcut (_("Navigation Pane"), "win.navigation", null);
-        grid.shortcut (_("Ask"), "win.ask", null);
+        if (Marble.AiGate.get_default ().available) {
+            grid.shortcut (_("Ask"), "win.ask", null);
+        }
         grid.shortcut (_("Word Count"), "win.word-count", null);
         grid.shortcut (_("Find Next"), "win.find-next", null);
         grid.shortcut (_("Find Previous"), "win.find-previous", null);
