@@ -681,6 +681,164 @@ void test_ask_selection () {
     win.force_close ();
 }
 
+/** Ask goes through Marble's tools: a model's answer becomes a draft card, and nothing changes until the person accepts. */
+void test_ask_tools () {
+    var win = blank_window ();
+    var view = win.document_view;
+    view.commit_text ("The meeting is on the third of May.");
+    spin (500);
+    yield_run (view, "select.all", "{}");
+
+    var provider = new Quill.AskDocument (view);
+    var registry = new Marble.ToolRegistry ();
+    registry.provide ("document.read", provider);
+    registry.provide ("document.write", provider);
+    registry.provide ("context.read", provider);
+    registry.provide ("selection.read", provider);
+    try {
+        registry.add_pack (new Marble.CorePack ());
+        registry.add_pack (new Marble.DocumentPack () { exclude = { "document.edit_range", "document.apply_style" } });
+    } catch (Error e) {
+        error ("tools: %s", e.message);
+    }
+    assert (registry.find ("document.edit_range") == null && registry.find ("document.replace_selection") != null);
+    var runner = new Marble.ToolRunner (new Marble.ModelsClient ("/nonexistent/api.sock"), registry, "com.oculusdesktop.quill");
+    runner.log_func = (a, t, title) => {};
+
+    // The question was asked about the selection as it stood
+    string got = null;
+    view.selected_text.begin ((o, r) => got = view.selected_text.end (r));
+    assert (wait_until (() => got != null));
+    provider.asked_selection = got;
+
+    Marble.PendingCall? card = null;
+    runner.draft_from_text.begin ("document.replace_selection", "text", "The meeting is on 3 May.", (o, r) => {
+        try {
+            card = runner.draft_from_text.end (r);
+        } catch (Error e) {
+            error ("draft: %s", e.message);
+        }
+    });
+    assert (wait_until (() => card != null));
+    assert (card.state == Marble.CallState.PREPARED);
+    // The draft is inert: the document still says the old words
+    spin (300);
+    assert (document_text (view).strip () == "The meeting is on the third of May.");
+
+    // No click, no change
+    bool refused = false;
+    card.accept.begin (null, (o, r) => {
+        try {
+            card.accept.end (r);
+        } catch (Marble.ToolError.NEEDS_HUMAN e) {
+            refused = true;
+        } catch (Error e) {
+        }
+    });
+    assert (wait_until (() => refused));
+    assert (document_text (view).strip () == "The meeting is on the third of May.");
+
+    // A real click: the replacement happens as one undoable step
+    bool accepted = false;
+    card.accept.begin (runner.gate.grant (card.id), (o, r) => {
+        try {
+            card.accept.end (r);
+        } catch (Error e) {
+            error ("accept: %s", e.message);
+        }
+        accepted = true;
+    });
+    assert (wait_until (() => accepted));
+    assert (wait_until (() => document_text (view).strip () == "The meeting is on 3 May."));
+    assert (card.state == Marble.CallState.DONE);
+    yield_run (view, "edit.undo", "{}");
+    assert (wait_until (() => document_text (view).strip () == "The meeting is on the third of May."));
+
+    // A suggestion made for another selection is not put over these words
+    yield_run (view, "select.all", "{}");
+    provider.asked_selection = "some other words";
+    Marble.PendingCall? stale = null;
+    runner.draft_from_text.begin ("document.replace_selection", "text", "X", (o, r) => {
+        try {
+            stale = runner.draft_from_text.end (r);
+        } catch (Error e) {
+            error ("draft: %s", e.message);
+        }
+    });
+    assert (wait_until (() => stale != null));
+    bool finished = false;
+    stale.accept.begin (runner.gate.grant (stale.id), (o, r) => {
+        try {
+            stale.accept.end (r);
+        } catch (Error e) {
+        }
+        finished = true;
+    });
+    assert (wait_until (() => finished));
+    assert (stale.state == Marble.CallState.FAILED);
+    assert (document_text (view).strip () == "The meeting is on the third of May.");
+    win.force_close ();
+}
+
+/** The Ask pane with the stand-in model service scripting tool calls (ASK_SCRIPTED=1, FAKE_TOOLS=test/fixtures/ask-script.json): the
+ *  model reads the document, drafts a replacement and also tries tools that do not exist (send mail, delete files). Only the draft
+ *  becomes a card, and nothing changes in the document until the person accepts it. */
+void test_ask_scripted () {
+    if (Environment.get_variable ("ASK_SCRIPTED") == null) {
+        Test.skip ("needs the scripted model service (ASK_SCRIPTED=1)");
+        return;
+    }
+    var win = blank_window ();
+    var view = win.document_view;
+    view.commit_text ("The meeting is on the third of May.");
+    spin (500);
+    yield_run (view, "select.all", "{}");
+    var panel = win.ask_panel;
+    // Closed, the pane takes no room from the page; open, it does
+    assert (!(panel.get_mapped () && panel.get_width () > 50));
+    win.activate_action ("ask", null);
+    spin (800);
+    assert (panel.get_mapped () && panel.get_width () > 50);
+    assert (panel.tools != null);
+    var cards = new GenericArray<Marble.PendingCall> ();
+    panel.tools.card.connect ((c) => cards.add (c));
+    panel.ask ("Make it shorter please.");
+    assert (wait_until (() => cards.length >= 3 && panel.tools.turn.drafts == 1));
+    spin (1500);
+    screenshot (win, "ask-card-draft.png");
+
+    string[] names = {};
+    foreach (var c in cards.data) names += c.tool.name;
+    assert ("document.outline" in names && "selection.read" in names && "document.replace_selection" in names);
+    // The injected tools do not exist: no card, no action
+    assert (!("mail.send" in names) && !("files.delete" in names));
+    Marble.PendingCall draft = null;
+    foreach (var c in cards.data) {
+        if (c.tool.name == "document.replace_selection") draft = c;
+    }
+    assert (draft.state == Marble.CallState.PREPARED);
+    assert (draft.tool.tier == Marble.ToolTier.DRAFT);
+    assert (document_text (view).strip () == "The meeting is on the third of May.");
+
+    // Accept with the card's own ticket (the click itself is checked with real keys in Marble's gate test)
+    bool accepted = false;
+    draft.accept.begin (panel.tools.gate.grant (draft.id), (o, r) => {
+        try {
+            draft.accept.end (r);
+        } catch (Error e) {
+            error ("accept: %s", e.message);
+        }
+        accepted = true;
+    });
+    assert (wait_until (() => accepted));
+    assert (wait_until (() => document_text (view).strip () == "The meeting is on 3 May."));
+    spin (400);
+    screenshot (win, "ask-card-done.png");
+    yield_run (view, "edit.undo", "{}");
+    assert (wait_until (() => document_text (view).strip () == "The meeting is on the third of May."));
+    win.force_close ();
+}
+
 void test_leave_header () {
     var win = blank_window ();
     var view = win.document_view;
@@ -1510,6 +1668,8 @@ int main (string[] args) {
     Test.add_func ("/ui/data-loss", test_data_loss);
     Test.add_func ("/ui/selection-visible", test_selection_visible);
     Test.add_func ("/ui/ask-selection", test_ask_selection);
+    Test.add_func ("/ui/ask-tools", test_ask_tools);
+    Test.add_func ("/ui/ask-scripted", test_ask_scripted);
     Test.add_func ("/ui/leave-header", test_leave_header);
     Test.add_func ("/ui/menu-parity", test_menu_parity);
     Test.add_func ("/ui/document-tools", test_document_tools);

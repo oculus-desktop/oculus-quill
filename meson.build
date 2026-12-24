@@ -37,6 +37,7 @@ add_project_arguments(['--vapidir', join_paths(meson.project_source_root(), 'vap
 app_sources = files(
     'src/Application.vala',
     'src/MainWindow.vala',
+    'src/AskTools.vala',
     'src/Style.vala',
     'src/Engine/EditState.vala',
     'src/Engine/Session.vala',
@@ -98,6 +99,13 @@ if python.found()
     test('license-audit', python,
         args: [meson.project_source_root() / 'tools' / 'license-audit.py', '--check'],
         timeout: 180)
+endif
+
+# Every model action is a Marble tool (ADR 0041): Marble's lint finds app code that reacts to model output on its own.
+no_app_actions = find_program('check-no-app-actions', required: false)
+if no_app_actions.found()
+    test('no-app-actions', no_app_actions, args: [meson.project_source_root() / 'src'],
+        workdir: meson.project_source_root())
 endif
 
 gnome.post_install(glib_compile_schemas: true)

