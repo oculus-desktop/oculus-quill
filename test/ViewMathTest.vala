@@ -36,12 +36,12 @@ void test_step_zoom_walks_every_preset () {
     int steps = 0;
     while (z < ViewMath.MAX_ZOOM && steps < 100) {
         double next = ViewMath.step_zoom (z, 1);
-        assert (next > z);
+        assert_cmpfloat (next, CompareOperator.GT, z);
         z = next;
         steps++;
     }
     assert_close (z, ViewMath.MAX_ZOOM);
-    assert (steps < 30);
+    assert_cmpint (steps, CompareOperator.LT, 30);
 }
 
 void test_render_scale_is_unchanged_when_within_budget () {
@@ -52,17 +52,17 @@ void test_render_scale_is_unchanged_when_within_budget () {
 
 void test_render_scale_respects_pixel_budget () {
     double scale = ViewMath.render_scale (816, 1056, 4.0, 2.0);
-    assert (scale < 8.0);
+    assert_cmpfloat (scale, CompareOperator.LT, 8.0);
     double pixels = 816.0 * scale * 1056.0 * scale;
-    assert (pixels <= ViewMath.MAX_RENDER_PIXELS * 1.001);
+    assert_cmpfloat (pixels, CompareOperator.LE, ViewMath.MAX_RENDER_PIXELS * 1.001);
     // Still as large as the budget allows (not needlessly tiny).
-    assert (pixels >= ViewMath.MAX_RENDER_PIXELS * 0.95);
+    assert_cmpfloat (pixels, CompareOperator.GE, ViewMath.MAX_RENDER_PIXELS * 0.95);
 }
 
 void test_render_scale_respects_side_limit () {
     // A very tall page: the side limit bites before the pixel budget does.
     double scale = ViewMath.render_scale (100, 20000, 1.0, 1.0);
-    assert (20000.0 * scale <= ViewMath.MAX_RENDER_SIDE * 1.001);
+    assert_cmpfloat (20000.0 * scale, CompareOperator.LE, ViewMath.MAX_RENDER_SIDE * 1.001);
 }
 
 void test_render_scale_bad_input () {
@@ -72,20 +72,23 @@ void test_render_scale_bad_input () {
 }
 
 void test_same_scale () {
-    assert (ViewMath.same_scale (2.0, 2.0));
-    assert (ViewMath.same_scale (2.0, 2.03));
-    assert (!ViewMath.same_scale (2.0, 2.5));
+    assert_true (ViewMath.same_scale (2.0, 2.0));
+    assert_true (ViewMath.same_scale (2.0, 2.03));
+    assert_false (ViewMath.same_scale (2.0, 2.5));
 }
 
 void test_layout_pages () {
     var slots = ViewMath.layout_pages ({ 100, 200, 50 }, 10, 20);
-    assert (slots.length == 3);
-    assert (slots[0].y == 20 && slots[0].height == 100);
-    assert (slots[1].y == 130 && slots[1].height == 200);
-    assert (slots[2].y == 340 && slots[2].height == 50);
+    assert_cmpint (slots.length, CompareOperator.EQ, 3);
+    assert_cmpint (slots[0].y, CompareOperator.EQ, 20);
+    assert_cmpint (slots[0].height, CompareOperator.EQ, 100);
+    assert_cmpint (slots[1].y, CompareOperator.EQ, 130);
+    assert_cmpint (slots[1].height, CompareOperator.EQ, 200);
+    assert_cmpint (slots[2].y, CompareOperator.EQ, 340);
+    assert_cmpint (slots[2].height, CompareOperator.EQ, 50);
     // bottom margin included
-    assert (ViewMath.content_height (slots, 20) == 340 + 50 + 20);
-    assert (ViewMath.content_height (ViewMath.layout_pages ({}, 10, 20), 20) == 40);
+    assert_cmpint (ViewMath.content_height (slots, 20), CompareOperator.EQ, 340 + 50 + 20);
+    assert_cmpint (ViewMath.content_height (ViewMath.layout_pages ({}, 10, 20), 20), CompareOperator.EQ, 40);
 }
 
 void test_visible_range () {
@@ -94,27 +97,31 @@ void test_visible_range () {
     int first, last;
 
     ViewMath.visible_range (slots, 0, 700, 0, out first, out last);
-    assert (first == 0 && last == 0);
+    assert_cmpint (first, CompareOperator.EQ, 0);
+    assert_cmpint (last, CompareOperator.EQ, 0);
 
     // Scrolled so the viewport straddles pages 1 and 2.
     ViewMath.visible_range (slots, 1700, 700, 0, out first, out last);
-    assert (first == 1 && last == 2);
+    assert_cmpint (first, CompareOperator.EQ, 1);
+    assert_cmpint (last, CompareOperator.EQ, 2);
 
     // Overscan pulls in neighbours.
     ViewMath.visible_range (slots, 0, 700, 700, out first, out last);
-    assert (first == 0 && last == 1);
+    assert_cmpint (first, CompareOperator.EQ, 0);
+    assert_cmpint (last, CompareOperator.EQ, 1);
 
     // Bottom of the document.
     ViewMath.visible_range (slots, 4400, 700, 0, out first, out last);
-    assert (first == 4 && last == 4);
+    assert_cmpint (first, CompareOperator.EQ, 4);
+    assert_cmpint (last, CompareOperator.EQ, 4);
 
     // Past the end: nothing visible.
     ViewMath.visible_range (slots, 99999, 700, 0, out first, out last);
-    assert (last < first);
+    assert_cmpint (last, CompareOperator.LT, first);
 
     // Empty document.
     ViewMath.visible_range (ViewMath.layout_pages ({}, 10, 20), 0, 700, 0, out first, out last);
-    assert (last < first);
+    assert_cmpint (last, CompareOperator.LT, first);
 }
 
 void test_visible_range_edges_are_exclusive () {
@@ -122,31 +129,32 @@ void test_visible_range_edges_are_exclusive () {
     int first, last;
     // Viewport ends exactly where page 1 begins: page 1 is not visible.
     ViewMath.visible_range (slots, 0, 100, 0, out first, out last);
-    assert (first == 0 && last == 0);
+    assert_cmpint (first, CompareOperator.EQ, 0);
+    assert_cmpint (last, CompareOperator.EQ, 0);
 }
 
 void test_current_page () {
     var slots = ViewMath.layout_pages ({ 1000, 1000, 1000 }, 10, 20);
-    assert (ViewMath.current_page (slots, 0, 700) == 0);
+    assert_cmpint (ViewMath.current_page (slots, 0, 700), CompareOperator.EQ, 0);
     // Mostly page 1.
-    assert (ViewMath.current_page (slots, 1000, 700) == 1);
+    assert_cmpint (ViewMath.current_page (slots, 1000, 700), CompareOperator.EQ, 1);
     // Straddling with more of page 2.
-    assert (ViewMath.current_page (slots, 1700, 700) == 2);
-    assert (ViewMath.current_page (ViewMath.layout_pages ({}, 10, 20), 0, 700) == 0);
+    assert_cmpint (ViewMath.current_page (slots, 1700, 700), CompareOperator.EQ, 2);
+    assert_cmpint (ViewMath.current_page (ViewMath.layout_pages ({}, 10, 20), 0, 700), CompareOperator.EQ, 0);
 }
 
 void test_tile_mode_starts_when_the_raster_is_big () {
     // Letter at 100%: 1 MP, whole. At 4x on a 1x display: 13.8 MP, tiles.
-    assert (!ViewMath.use_tiles (816, 1056, 1.0, 1.0));
-    assert (!ViewMath.use_tiles (816, 1056, 2.0, 1.0));
-    assert (ViewMath.use_tiles (816, 1056, 4.0, 1.0));
-    assert (ViewMath.use_tiles (816, 1056, 2.0, 2.0));
-    assert (!ViewMath.use_tiles (0, 0, 1.0, 1.0));
+    assert_false (ViewMath.use_tiles (816, 1056, 1.0, 1.0));
+    assert_false (ViewMath.use_tiles (816, 1056, 2.0, 1.0));
+    assert_true (ViewMath.use_tiles (816, 1056, 4.0, 1.0));
+    assert_true (ViewMath.use_tiles (816, 1056, 2.0, 2.0));
+    assert_false (ViewMath.use_tiles (0, 0, 1.0, 1.0));
 }
 
 void test_base_raster_is_small () {
     var scale = ViewMath.base_scale (816, 1056, 4.0, 2.0);
-    assert (816 * scale * 1056 * scale <= ViewMath.BASE_PIXELS * 1.01);
+    assert_cmpfloat (816 * scale * 1056 * scale, CompareOperator.LE, ViewMath.BASE_PIXELS * 1.01);
     // A page that is small anyway keeps its scale.
     assert_close (ViewMath.base_scale (100, 100, 1.0, 1.0), 1.0);
     assert_close (ViewMath.tile_scale (4.0, 2.0), 8.0);
@@ -156,38 +164,48 @@ void test_base_raster_is_small () {
 void test_tile_range () {
     // A 2000 x 3000 raster is 4 x 6 tiles of 512.
     var all = ViewMath.tile_range (0, 0, 2000, 3000, 2000, 3000);
-    assert (all.first_column == 0 && all.last_column == 3 && all.first_row == 0 && all.last_row == 5);
-    assert (all.count () == 24);
+    assert_cmpint (all.first_column, CompareOperator.EQ, 0);
+    assert_cmpint (all.last_column, CompareOperator.EQ, 3);
+    assert_cmpint (all.first_row, CompareOperator.EQ, 0);
+    assert_cmpint (all.last_row, CompareOperator.EQ, 5);
+    assert_cmpint (all.count (), CompareOperator.EQ, 24);
 
     // Inside one tile.
     var one = ViewMath.tile_range (10, 10, 100, 100, 2000, 3000);
-    assert (one.count () == 1);
+    assert_cmpint (one.count (), CompareOperator.EQ, 1);
 
     // Exactly one tile's edge: x1 = 512 is the end of tile 0, not the start of tile 1.
     var edge = ViewMath.tile_range (0, 0, 512, 512, 2000, 3000);
-    assert (edge.count () == 1);
+    assert_cmpint (edge.count (), CompareOperator.EQ, 1);
     var crossing = ViewMath.tile_range (500, 0, 520, 10, 2000, 3000);
-    assert (crossing.first_column == 0 && crossing.last_column == 1);
+    assert_cmpint (crossing.first_column, CompareOperator.EQ, 0);
+    assert_cmpint (crossing.last_column, CompareOperator.EQ, 1);
 
     // A margin of one tile, kept inside the page.
     var padded = ViewMath.tile_range (600, 1100, 700, 1200, 2000, 3000, 1);
-    assert (padded.first_column == 0 && padded.last_column == 2 && padded.first_row == 1 && padded.last_row == 3);
+    assert_cmpint (padded.first_column, CompareOperator.EQ, 0);
+    assert_cmpint (padded.last_column, CompareOperator.EQ, 2);
+    assert_cmpint (padded.first_row, CompareOperator.EQ, 1);
+    assert_cmpint (padded.last_row, CompareOperator.EQ, 3);
     var corner = ViewMath.tile_range (0, 0, 10, 10, 2000, 3000, 2);
-    assert (corner.first_column == 0 && corner.first_row == 0 && corner.last_column == 2 && corner.last_row == 2);
+    assert_cmpint (corner.first_column, CompareOperator.EQ, 0);
+    assert_cmpint (corner.first_row, CompareOperator.EQ, 0);
+    assert_cmpint (corner.last_column, CompareOperator.EQ, 2);
+    assert_cmpint (corner.last_row, CompareOperator.EQ, 2);
 
     // Nothing to see, or off the page.
-    assert (ViewMath.tile_range (-50, -50, 0, 0, 2000, 3000).is_empty ());
-    assert (ViewMath.tile_range (2000, 0, 2100, 100, 2000, 3000).is_empty ());
-    assert (ViewMath.tile_range (5, 5, 5, 50, 2000, 3000).is_empty ());
+    assert_true (ViewMath.tile_range (-50, -50, 0, 0, 2000, 3000).is_empty ());
+    assert_true (ViewMath.tile_range (2000, 0, 2100, 100, 2000, 3000).is_empty ());
+    assert_true (ViewMath.tile_range (5, 5, 5, 50, 2000, 3000).is_empty ());
 }
 
 void test_tile_extent_and_key () {
-    assert (ViewMath.tile_extent (0, 2000) == 512);
-    assert (ViewMath.tile_extent (3, 2000) == 2000 - 3 * 512);
-    assert (ViewMath.tile_extent (4, 2000) == 0);
-    assert (ViewMath.raster_side (816, 4.0) == 3264);
-    assert (ViewMath.tile_key (2, 1.5, 3, 4) == "2:1500:3:4");
-    assert (ViewMath.tile_key (2, 1.5, 3, 4) != ViewMath.tile_key (2, 2.0, 3, 4));
+    assert_cmpint (ViewMath.tile_extent (0, 2000), CompareOperator.EQ, 512);
+    assert_cmpint (ViewMath.tile_extent (3, 2000), CompareOperator.EQ, 2000 - 3 * 512);
+    assert_cmpint (ViewMath.tile_extent (4, 2000), CompareOperator.EQ, 0);
+    assert_cmpfloat (ViewMath.raster_side (816, 4.0), CompareOperator.EQ, 3264);
+    assert_cmpstr (ViewMath.tile_key (2, 1.5, 3, 4), CompareOperator.EQ, "2:1500:3:4");
+    assert_cmpstr (ViewMath.tile_key (2, 1.5, 3, 4), CompareOperator.NE, ViewMath.tile_key (2, 2.0, 3, 4));
 }
 
 void main (string[] args) {
