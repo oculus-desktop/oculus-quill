@@ -8,8 +8,8 @@ namespace Quill.Style {
      * The header bar colour. The dark shade is the AppStream branding colour; the light shade is the branding
      * colour darkened only where the store colour has too little contrast with white text (WCAG AA).
      */
-    public OculusCraft.Brand brand () {
-        return new OculusCraft.Brand ("#426fc2", "#2b579a");
+    public Marble.Brand brand () {
+        return new Marble.Brand ("#426fc2", "#2b579a");
     }
 
     /** Loads the app's CSS (the shared rules come from liboculuscraft). Call once the display exists. */

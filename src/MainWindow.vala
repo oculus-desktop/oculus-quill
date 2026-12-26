@@ -253,6 +253,9 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
         };
         toast_overlay.child = ask_split;
         child = toast_overlay;
+        // Stained Glass lets the window be see-through, so what is under the header bar is painted
+        add_css_class ("glass");
+        toast_overlay.add_css_class (Granite.STYLE_CLASS_BACKGROUND);
         set_document_actions_enabled (false);
     }
 
