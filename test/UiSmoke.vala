@@ -71,6 +71,102 @@ Quill.Application shared_app () {
     return the_app;
 }
 
+// Fixtures. Every case gets a folder of its own and leaves no window behind; most also start with a window, which is in
+// fixture_win: an empty one, one with a new document or the sample, or one with the fixture file open.
+string scratch;
+Quill.MainWindow fixture_win;
+
+void remove_tree (string path) {
+    if (FileUtils.test (path, FileTest.IS_DIR) && !FileUtils.test (path, FileTest.IS_SYMLINK)) {
+        try {
+            var dir = Dir.open (path);
+            unowned string? name;
+            while ((name = dir.read_name ()) != null) {
+                remove_tree (Path.build_filename (path, name));
+            }
+        } catch (FileError e) {
+            error ("%s", e.message);
+        }
+    }
+    FileUtils.remove (path);
+}
+
+void scratch_up () {
+    try {
+        scratch = DirUtils.make_tmp ("quill-ui-XXXXXX");
+    } catch (FileError e) {
+        error ("%s", e.message);
+    }
+}
+
+void empty_window_up (int width, int height) {
+    scratch_up ();
+    var app = shared_app ();
+    fixture_win = new MainWindow (app);
+    fixture_win.default_width = width;
+    fixture_win.default_height = height;
+    app.add_window (fixture_win);
+    fixture_win.present ();
+}
+
+void sample_window_up (int width, int height) {
+    empty_window_up (width, height);
+    var view = fixture_win.document_view;
+    fixture_win.start_new ("sample");
+    assert_true (wait_until (() => view.page_count >= 1 && view.edit_state != null));
+}
+
+// One set up for each size of window: a TestCase passes one data pointer to all its functions, so these can't be closures
+void empty_window_1100x760_up () {
+    empty_window_up (1100, 760);
+}
+
+void empty_window_1280x720_up () {
+    empty_window_up (1280, 720);
+}
+
+void empty_window_900x720_up () {
+    empty_window_up (900, 720);
+}
+
+void sample_window_1000x760_up () {
+    sample_window_up (1000, 760);
+}
+
+void sample_window_900x700_up () {
+    sample_window_up (900, 700);
+}
+
+void blank_window_up () {
+    scratch_up ();
+    fixture_win = blank_window ();
+}
+
+void fixture_window_up () {
+    scratch_up ();
+    fixture_win = open_fixture ();
+}
+
+void fixture_down () {
+    fixture_win = null;
+    if (the_app != null) {
+        foreach (var window in the_app.get_windows ().copy ()) {
+            var main_window = window as MainWindow;
+            if (main_window != null) {
+                main_window.force_close ();
+            }
+        }
+    }
+    // Dialogs and the like are windows of their own
+    foreach (var top in Gtk.Window.list_toplevels ()) {
+        var window = top as Gtk.Window;
+        if (window != null && window.visible) {
+            window.destroy ();
+        }
+    }
+    remove_tree (scratch);
+}
+
 bool has_texture (DocumentView view, int index) {
     var page = view.page_at (index);
     return page != null && page.texture != null;
@@ -80,13 +176,7 @@ void test_open_zoom_scroll () {
     var fixture = Environment.get_variable ("QUILL_FIXTURE");
     assert_nonnull (fixture);
 
-    var app = shared_app ();
-
-    var win = new MainWindow (app);
-    win.default_width = 900;
-    win.default_height = 720;
-    app.add_window (win);
-    win.present ();
+    var win = fixture_win;
     var view = win.document_view;
 
     // Nothing open yet: zoom actions are disabled.
@@ -191,7 +281,7 @@ void test_open_zoom_scroll () {
     assert_true (wait_until (() => has_texture (view, 0)));
 
     // --- a bad file must not disturb the open document -----------------------------------
-    var bad = Path.build_filename (Environment.get_tmp_dir (), "quill-ui-smoke-garbage.docx");
+    var bad = Path.build_filename (scratch, "quill-ui-smoke-garbage.docx");
     try {
         FileUtils.set_contents (bad, "definitely not a zip archive");
     } catch (Error e) {
@@ -210,13 +300,6 @@ Quill.MainWindow open_fixture () {
     var fixture = Environment.get_variable ("QUILL_FIXTURE");
     assert_nonnull (fixture);
     var app = shared_app ();
-    // An earlier test's window may still hold the fixture, and a file opens only once.
-    foreach (var window in app.get_windows ().copy ()) {
-        var earlier = window as MainWindow;
-        if (earlier != null) {
-            earlier.force_close ();
-        }
-    }
     var win = new MainWindow (app);
     win.default_width = 900;
     win.default_height = 720;
@@ -230,7 +313,7 @@ Quill.MainWindow open_fixture () {
 }
 
 void test_editing () {
-    var win = open_fixture ();
+    var win = fixture_win;
     var view = win.document_view;
 
     // Just opened: clean, with a caret, nothing to undo.
@@ -350,13 +433,11 @@ void test_editing () {
     assert_true (wait_until (() => view.current_page >= view.page_count - 2));
     spin (400);
     screenshot (win, "12-reflowed.png");
-    win.force_close ();
 }
 
 void test_saving () {
     var fixture = Environment.get_variable ("QUILL_FIXTURE");
-    var dir = DirUtils.make_tmp ("quill-ui-save-XXXXXX");
-    var doc = Path.build_filename (dir, "ui-save.docx");
+    var doc = Path.build_filename (scratch, "ui-save.docx");
     try {
         uint8[] data;
         FileUtils.get_data (fixture, out data);
@@ -365,12 +446,7 @@ void test_saving () {
         error ("%s", e.message);
     }
 
-    var app = shared_app ();
-    var win = new MainWindow (app);
-    win.default_width = 900;
-    win.default_height = 720;
-    app.add_window (win);
-    win.present ();
+    var win = fixture_win;
     var view = win.document_view;
     win.open_file (File.new_for_path (doc));
     assert_true (wait_until (() => view.page_count == 5 && view.edit_state != null));
@@ -410,7 +486,7 @@ void test_saving () {
     // --- Save As to another format: the document now belongs to that file ----------------------
     view.commit_text ("More. ");
     assert_true (wait_until (() => view.edit_state.dirty));
-    var odt = Path.build_filename (dir, "ui-saved-as.odt");
+    var odt = Path.build_filename (scratch, "ui-saved-as.odt");
     done = false;
     win.save_as_path.begin (odt, (obj, res) => {
         ok = win.save_as_path.end (res);
@@ -427,7 +503,7 @@ void test_saving () {
     // --- Export PDF: makes a PDF, changes nothing about the document ---------------------------
     view.commit_text ("Unsaved. ");
     assert_true (wait_until (() => view.edit_state.dirty));
-    var pdf = Path.build_filename (dir, "ui-export.pdf");
+    var pdf = Path.build_filename (scratch, "ui-export.pdf");
     done = false;
     win.export_pdf_to.begin (pdf, (obj, res) => {
         ok = win.export_pdf_to.end (res);
@@ -460,9 +536,7 @@ void test_saving () {
     assert_true (win.has_unsaved_changes ());
     assert_cmpstr (view.edit_state.path, CompareOperator.EQ, odt);
 
-    // Discard the unsaved edit so closing does not ask.
-    win.force_close ();
-    DirUtils.remove (dir); // best effort: leaves files; the temp dir is per-run
+    // The tear down discards the unsaved edit, so closing does not ask.
 }
 
 /** The newest visible dialog (any window that is not a document window), once there is one. */
@@ -528,7 +602,7 @@ MainWindow blank_window () {
 }
 
 void test_data_loss () {
-    var win = blank_window ();
+    var win = fixture_win;
     var view = win.document_view;
 
     // --- Page Setup, Apply with nothing changed, keeps the margins -----------------------------
@@ -570,13 +644,7 @@ void test_data_loss () {
     }
 
     // --- RTF drops formatting: ask before saving it --------------------------------------------
-    var dir = "";
-    try {
-        dir = DirUtils.make_tmp ("quill-ui-loss-XXXXXX");
-    } catch (Error e) {
-        error ("%s", e.message);
-    }
-    var rtf = Path.build_filename (dir, "lossy.rtf");
+    var rtf = Path.build_filename (scratch, "lossy.rtf");
     win.save_as_path.begin (rtf);
     var warning_dialog = (Gtk.Dialog) wait_dialog (win);
     warning_dialog.response (0);
@@ -584,7 +652,7 @@ void test_data_loss () {
     assert_false (FileUtils.test (rtf, FileTest.EXISTS));
 
     // --- an encrypted document asks for its password and opens ---------------------------------
-    var locked = Path.build_filename (dir, "locked.docx");
+    var locked = Path.build_filename (scratch, "locked.docx");
     yield_run (view, "file.encrypt", "{\"password\":\"pw123\"}");
     bool done = false;
     win.save_as_path.begin (locked, (obj, res) => {
@@ -612,7 +680,6 @@ void test_data_loss () {
     prompt.response (1);
     assert_true (wait_until (() => other.document_view.page_count > 0 && other.document_view.edit_state != null));
     assert_true (document_text (other.document_view).strip ().has_prefix ("www"));
-    other.force_close ();
 }
 
 /** How many pixels of the window are clearly blue (the selection over white paper). */
@@ -634,7 +701,7 @@ int blue_pixels (Gtk.Window window, Gtk.Widget widget) {
 }
 
 void test_selection_visible () {
-    var win = blank_window ();
+    var win = fixture_win;
     var view = win.document_view;
     view.commit_text ("Some words to select, long enough to cover a good part of the line.");
     spin (800);
@@ -647,12 +714,11 @@ void test_selection_visible () {
     if (after < before + 1000) {
         error ("selection is not visible: %d blue pixels before, %d after", before, after);
     }
-    win.force_close ();
 }
 
 /** Ask's two document operations: the selected text, and replacing it as one undoable step. */
 void test_ask_selection () {
-    var win = blank_window ();
+    var win = fixture_win;
     var view = win.document_view;
     view.commit_text ("The meeting is on the third of May.");
     spin (500);
@@ -696,12 +762,11 @@ void test_ask_selection () {
     win.activate_action ("ask", null);
     spin (600);
     screenshot (win, "ask-pane.png");
-    win.force_close ();
 }
 
 /** Ask goes through Marble's tools: a model's answer becomes a draft card, and nothing changes until the person accepts. */
 void test_ask_tools () {
-    var win = blank_window ();
+    var win = fixture_win;
     var view = win.document_view;
     view.commit_text ("The meeting is on the third of May.");
     spin (500);
@@ -796,7 +861,6 @@ void test_ask_tools () {
     assert_true (wait_until (() => finished));
     assert_cmpint (stale.state, CompareOperator.EQ, Marble.CallState.FAILED);
     assert_cmpstr (document_text (view).strip (), CompareOperator.EQ, "The meeting is on the third of May.");
-    win.force_close ();
 }
 
 /** The Ask pane with the stand-in model service scripting tool calls (ASK_SCRIPTED=1, FAKE_TOOLS=test/fixtures/ask-script.json): the
@@ -807,7 +871,7 @@ void test_ask_scripted () {
         Test.skip ("needs the scripted model service (ASK_SCRIPTED=1)");
         return;
     }
-    var win = blank_window ();
+    var win = fixture_win;
     var view = win.document_view;
     view.commit_text ("The meeting is on the third of May.");
     spin (500);
@@ -859,11 +923,10 @@ void test_ask_scripted () {
     screenshot (win, "ask-card-done.png");
     yield_run (view, "edit.undo", "{}");
     assert_true (wait_until (() => document_text (view).strip () == "The meeting is on the third of May."));
-    win.force_close ();
 }
 
 void test_leave_header () {
-    var win = blank_window ();
+    var win = fixture_win;
     var view = win.document_view;
     view.commit_text ("Body");
     spin (500);
@@ -880,7 +943,6 @@ void test_leave_header () {
     assert_cmpstr (view.edit_state.story, CompareOperator.EQ, "footnote");
     view.press_key (Gdk.Key.Escape);
     assert_true (wait_until (() => view.edit_state.story == null));
-    win.force_close ();
 }
 
 /** Answers the dialog over `win` with its confirm button and waits for the keyboard to come back. */
@@ -891,7 +953,7 @@ void confirm_and_expect_focus (Quill.MainWindow win) {
 }
 
 void test_menu_parity () {
-    var win = blank_window ();
+    var win = fixture_win;
     var view = win.document_view;
 
     // Page layout presets and footnotes need no dialog.
@@ -925,11 +987,10 @@ void test_menu_parity () {
     assert_true (wait_until (() => split.show_sidebar));
     spin (1500);
     screenshot_window (win, "menu-parity");
-    win.force_close ();
 }
 
 void test_document_tools () {
-    var win = blank_window ();
+    var win = fixture_win;
     var view = win.document_view;
     view.commit_text ("Heading one");
     assert_true (wait_until (() => view.word_count == 2));
@@ -969,11 +1030,10 @@ void test_document_tools () {
     assert_cmpstr (view.edit_state.path, CompareOperator.EQ, path);
     screenshot_window (win, "document-tools");
     FileUtils.remove (path);
-    win.force_close ();
 }
 
 void test_column_drag () {
-    var win = blank_window ();
+    var win = fixture_win;
     var view = win.document_view;
     yield_run (view, "insert.table", "{\"rows\":2,\"cols\":2}");
     spin (500);
@@ -990,7 +1050,6 @@ void test_column_drag () {
     assert_cmpfloat (x, CompareOperator.GT, 0);
     spin (500);
     screenshot_window (win, "column-drag");
-    win.force_close ();
 }
 
 void test_second_pass () {
@@ -1001,7 +1060,7 @@ void test_second_pass () {
     }
     welcome.force_close ();
 
-    var win = blank_window ();
+    var win = fixture_win;
     var view = win.document_view;
     view.commit_text ("one two three");
     assert_true (wait_until (() => view.word_count == 3));
@@ -1060,7 +1119,6 @@ void test_second_pass () {
     assert_true (wait_until (() => view.hover_cursor == "col-resize"));
     view.probe_border.begin (0, 150, y);
     assert_true (wait_until (() => view.hover_cursor == "text"));
-    win.force_close ();
 }
 
 void screenshot_window (Gtk.Window window, string name) {
@@ -1079,12 +1137,7 @@ void yield_run (DocumentView view, string command, string params) {
 }
 
 void test_object_selection () {
-    var app = shared_app ();
-    var win = new MainWindow (app);
-    win.default_width = 900;
-    win.default_height = 720;
-    app.add_window (win);
-    win.present ();
+    var win = fixture_win;
     var view = win.document_view;
     (win.lookup_action ("new") as SimpleAction).activate (null);
     assert_true (wait_until (() => view.page_count >= 1 && view.edit_state != null));
@@ -1125,7 +1178,6 @@ void test_object_selection () {
     view.click_page_at (0, 500, 600);
     assert_true (wait_until (() => !view.edit_state.object_selected));
     assert_false (win.lookup_action ("format-object").enabled);
-    win.force_close ();
 }
 
 // Opens the sample document, runs one window action and saves a screenshot of the result.
@@ -1229,15 +1281,8 @@ void test_tour () {
 }
 
 void test_ruler () {
-    var app = shared_app ();
-    var win = new MainWindow (app);
-    win.default_width = 1000;
-    win.default_height = 760;
-    app.add_window (win);
-    win.present ();
+    var win = fixture_win;
     var view = win.document_view;
-    win.start_new ("sample");
-    assert_true (wait_until (() => view.page_count >= 1 && view.edit_state != null));
     win.lookup_action ("ruler").change_state (new Variant.boolean (true));
     spin (400);
     // The ruler learns the page and the paragraph from the engine.
@@ -1256,19 +1301,11 @@ void test_ruler () {
     spin (400);
     print ("ruler %dx%d mapped=%s pages=%d\n", view.ruler.get_width (), view.ruler.get_height (), view.ruler.get_mapped ().to_string (), view.page_count);
     screenshot (win, "14-ruler.png");
-    win.force_close ();
 }
 
 void test_split_views () {
-    var app = shared_app ();
-    var win = new MainWindow (app);
-    win.default_width = 1000;
-    win.default_height = 760;
-    app.add_window (win);
-    win.present ();
+    var win = fixture_win;
     var view = win.document_view;
-    win.start_new ("sample");
-    assert_true (wait_until (() => view.page_count >= 1 && view.edit_state != null));
     assert_null (win.mirror);
     assert_false (win.lookup_action ("sync-scroll").enabled);
 
@@ -1297,21 +1334,13 @@ void test_split_views () {
     win.lookup_action ("side-by-side").change_state (new Variant.boolean (false));
     assert_null (win.mirror);
     assert_false (win.lookup_action ("sync-scroll").enabled);
-    win.force_close ();
 }
 
 // Every dialog in AdvancedDialogs opens from its menu action, and the parameter shapes they send
 // are ones the engine accepts.
 void test_advanced_dialogs () {
-    var app = shared_app ();
-    var win = new MainWindow (app);
-    win.default_width = 900;
-    win.default_height = 700;
-    app.add_window (win);
-    win.present ();
+    var win = fixture_win;
     var view = win.document_view;
-    win.start_new ("sample");
-    assert_true (wait_until (() => view.page_count >= 1 && view.edit_state != null));
 
     foreach (var name in new string[] { "content-control", "manage-sources", "mark-authority", "version-history",
                                         "encrypt", "envelopes", "labels", "merge-rule" }) {
@@ -1337,19 +1366,11 @@ void test_advanced_dialogs () {
     yield_run (view, "mailings.rules", "{\"rule\":\"IF\",\"field\":\"City\",\"value\":\"Oslo\",\"then\":\"Hei\",\"else\":\"Hi\"}");
     yield_run (view, "mailings.envelopes", "{\"delivery\":\"A. Reader\\n1 Main St\",\"size\":\"Envelope #10\",\"add\":true}");
     yield_run (view, "file.encrypt", "{\"password\":\"\"}");
-    win.force_close ();
 }
 
 void test_styles_dialog () {
-    var app = shared_app ();
-    var win = new MainWindow (app);
-    win.default_width = 900;
-    win.default_height = 700;
-    app.add_window (win);
-    win.present ();
+    var win = fixture_win;
     var view = win.document_view;
-    win.start_new ("sample");
-    assert_true (wait_until (() => view.page_count >= 1 && view.edit_state != null));
     var before = Gtk.Window.list_toplevels ().length ();
     win.lookup_action ("manage-styles").activate (null);
     assert_true (wait_until (() => Gtk.Window.list_toplevels ().length () == before + 1));
@@ -1358,17 +1379,11 @@ void test_styles_dialog () {
             ((Gtk.Window) top).destroy ();
         }
     }
-    win.force_close ();
 }
 
 void test_new_document () {
-    var dir = DirUtils.make_tmp ("quill-ui-new-XXXXXX");
     var app = shared_app ();
-    var win = new MainWindow (app);
-    win.default_width = 900;
-    win.default_height = 720;
-    app.add_window (win);
-    win.present ();
+    var win = fixture_win;
     var view = win.document_view;
 
     // The welcome screen holds no document, also once the engine has answered its first command.
@@ -1403,7 +1418,7 @@ void test_new_document () {
     assert_true (win.has_unsaved_changes ());
     assert_true (win.title.has_prefix ("• "));
 
-    var path = Path.build_filename (dir, "new-doc.docx");
+    var path = Path.build_filename (scratch, "new-doc.docx");
     bool done = false;
     bool ok = false;
     win.save_as_path.begin (path, (obj, res) => {
@@ -1429,8 +1444,6 @@ void test_new_document () {
     assert_true (wait_until (() => other.title == "Untitled Document"));
     assert_cmpstr (win.title, CompareOperator.EQ, "new-doc.docx");
 
-    other.force_close ();
-    win.force_close ();
 }
 
 int64 file_size (string path) {
@@ -1448,11 +1461,7 @@ void test_store_screenshots () {
         return;
     }
     var fixture = Environment.get_variable ("QUILL_FIXTURE");
-    var app = shared_app ();
-    var win = new MainWindow (app);
-    win.set_default_size (1280, 720);
-    app.add_window (win);
-    win.present ();
+    var win = fixture_win;
     var view = win.document_view;
     win.open_file (File.new_for_path (fixture));
     assert_true (wait_until (() => view.page_count == 5 && has_texture (view, 0)));
@@ -1474,17 +1483,15 @@ void test_store_screenshots () {
         spin (600);
         screenshot (win, "find.png", "QUILL_STORE_SHOTS");
     }
-    win.force_close ();
 }
 
 void test_about () {
-    var win = open_fixture ();
+    var win = fixture_win;
     var before = Gtk.Window.list_toplevels ().length ();
     win.activate_action ("about", null);
     spin (500);
     // The About dialog opens as a window of its own, without warnings (they are fatal here).
     assert_cmpuint (Gtk.Window.list_toplevels ().length (), CompareOperator.EQ, before + 1);
-    win.force_close ();
 }
 
 // The top-level window other than `win`, once there is one.
@@ -1504,11 +1511,7 @@ Gtk.Window dialog_over (Gtk.Window win) {
 
 void test_keyboard () {
     var app = shared_app ();
-    var win = new MainWindow (app);
-    win.default_width = 1100;
-    win.default_height = 760;
-    app.add_window (win);
-    win.present ();
+    var win = fixture_win;
     var view = win.document_view;
     win.start_new (null);
     assert_true (wait_until (() => view.page_count >= 1 && view.edit_state != null));
@@ -1641,7 +1644,6 @@ void test_keyboard () {
     assert_cmpint (popover.get_height (), CompareOperator.GT, 0);
     assert_cmpint (popover.get_height (), CompareOperator.LT, 800);
     menu_button.popdown ();
-    win.force_close ();
 }
 
 Gtk.MenuButton? find_primary (Gtk.Widget widget) {
@@ -1672,9 +1674,32 @@ void screenshot_widget (Gtk.Popover popover, string name) {
     }
 }
 
+void add_blank_case (TestSuite suite, string name, owned TestFixtureFunc test) {
+    suite.add (new TestCase (name, blank_window_up, (owned) test, fixture_down));
+}
+
 int main (string[] args) {
+    // A bus of our own, for the application to register on. Up before GTK connects, and before it starts threads.
+    // up () takes the display away along with the session bus, so put it back.
+    var display = Environment.get_variable ("DISPLAY");
+    var wayland = Environment.get_variable ("WAYLAND_DISPLAY");
+    var runtime = Environment.get_variable ("XDG_RUNTIME_DIR");
+    var bus = new TestDBus (TestDBusFlags.NONE);
+    bus.up ();
+    if (display != null) {
+        Environment.set_variable ("DISPLAY", display, true);
+    }
+    if (wayland != null) {
+        Environment.set_variable ("WAYLAND_DISPLAY", wayland, true);
+    }
+    if (runtime != null) {
+        Environment.set_variable ("XDG_RUNTIME_DIR", runtime, true);
+    }
+    // Nothing on the real system bus is reached either
+    Environment.set_variable ("DBUS_SYSTEM_BUS_ADDRESS", bus.get_bus_address (), true);
     if (!Gtk.init_check ()) {
         print ("no display, skipping\n");
+        bus.stop ();
         return 77;
     }
     // Optionally look like the real desktop (the toolbox only has Adwaita): QUILL_ICON_THEME and
@@ -1698,30 +1723,45 @@ int main (string[] args) {
     // A headless session has no settings portal, so Granite warns that it has no accent colour and falls back;
     // theme and portal warnings must not abort the run.
     Log.set_always_fatal (LogLevelFlags.LEVEL_ERROR | LogLevelFlags.LEVEL_CRITICAL);
-    Test.add_func ("/ui/open-zoom-scroll", test_open_zoom_scroll);
-    Test.add_func ("/ui/editing", test_editing);
-    Test.add_func ("/ui/saving", test_saving);
-    Test.add_func ("/ui/data-loss", test_data_loss);
-    Test.add_func ("/ui/selection-visible", test_selection_visible);
-    Test.add_func ("/ui/ask-selection", test_ask_selection);
-    Test.add_func ("/ui/ask-tools", test_ask_tools);
-    Test.add_func ("/ui/ask-scripted", test_ask_scripted);
-    Test.add_func ("/ui/leave-header", test_leave_header);
-    Test.add_func ("/ui/menu-parity", test_menu_parity);
-    Test.add_func ("/ui/document-tools", test_document_tools);
-    Test.add_func ("/ui/column-drag", test_column_drag);
-    Test.add_func ("/ui/second-pass", test_second_pass);
-    Test.add_func ("/ui/new-document", test_new_document);
-    Test.add_func ("/ui/ruler", test_ruler);
-    Test.add_func ("/ui/split-views", test_split_views);
-    Test.add_func ("/ui/advanced-dialogs", test_advanced_dialogs);
-    Test.add_func ("/ui/styles-dialog", test_styles_dialog);
+    var suite = new TestSuite ("ui");
+    suite.add (new TestCase ("open-zoom-scroll", empty_window_900x720_up, test_open_zoom_scroll, fixture_down));
+    suite.add (new TestCase ("editing", fixture_window_up, test_editing, fixture_down));
+    suite.add (new TestCase ("saving", empty_window_900x720_up, test_saving, fixture_down));
+    add_blank_case (suite, "data-loss", test_data_loss);
+    add_blank_case (suite, "selection-visible", test_selection_visible);
+    add_blank_case (suite, "ask-selection", test_ask_selection);
+    add_blank_case (suite, "ask-tools", test_ask_tools);
+    add_blank_case (suite, "ask-scripted", test_ask_scripted);
+    add_blank_case (suite, "leave-header", test_leave_header);
+    add_blank_case (suite, "menu-parity", test_menu_parity);
+    add_blank_case (suite, "document-tools", test_document_tools);
+    add_blank_case (suite, "column-drag", test_column_drag);
+    add_blank_case (suite, "second-pass", test_second_pass);
+    suite.add (new TestCase ("new-document", empty_window_900x720_up, test_new_document, fixture_down));
+    suite.add (new TestCase ("ruler", sample_window_1000x760_up, test_ruler, fixture_down));
+    suite.add (new TestCase ("split-views", sample_window_1000x760_up, test_split_views, fixture_down));
+    suite.add (new TestCase ("advanced-dialogs", sample_window_900x700_up, test_advanced_dialogs, fixture_down));
+    suite.add (new TestCase ("styles-dialog", sample_window_900x700_up, test_styles_dialog, fixture_down));
     if (Environment.get_variable ("QUILL_TOUR") != null) {
-        Test.add_func ("/ui/tour", test_tour);
+        // Opens a window for each shot itself
+        suite.add (new TestCase ("tour", scratch_up, test_tour, fixture_down));
     }
-    Test.add_func ("/ui/object-selection", test_object_selection);
-    Test.add_func ("/ui/about", test_about);
-    Test.add_func ("/ui/keyboard", test_keyboard);
-    Test.add_func ("/ui/store-screenshots", test_store_screenshots);
-    return Test.run ();
+    suite.add (new TestCase ("object-selection", empty_window_900x720_up, test_object_selection, fixture_down));
+    suite.add (new TestCase ("about", fixture_window_up, test_about, fixture_down));
+    suite.add (new TestCase ("keyboard", empty_window_1100x760_up, test_keyboard, fixture_down));
+    suite.add (new TestCase ("store-screenshots", empty_window_1280x720_up, test_store_screenshots, fixture_down));
+    TestSuite.get_root ().add_suite ((owned) suite);
+    var result = Test.run ();
+
+    // Stop the private bus without ending this process over the connections to it
+    if (the_app != null) {
+        the_app.get_dbus_connection ().exit_on_close = false;
+    }
+    try {
+        Bus.get_sync (BusType.SYSTEM).exit_on_close = false;
+    } catch (IOError e) {
+        error ("%s", e.message);
+    }
+    bus.stop ();
+    return result;
 }
