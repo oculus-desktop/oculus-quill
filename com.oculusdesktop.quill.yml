@@ -39,7 +39,7 @@ modules:
       # it together with any change to the API the app uses.
       - type: git
         url: https://github.com/oculus-desktop/oculus-craft.git
-        commit: 1d92b16c6d735302b6ab50453ab037f514ffb0ab
+        commit: a078844b98d83d26cf53a24e1a10ef98c8a442d1
         dest: subprojects/oculus-craft
       # Offline crates and git checkouts for the engine. Regenerate whenever engine/Cargo.lock changes:
       #   flatpak-cargo-generator.py engine/Cargo.lock -o cargo-sources.json
@@ -50,4 +50,4 @@ modules:
       # assets/ directory of the pinned WordCraft checkout (same rev as engine/Cargo.toml).
       - type: shell
         commands:
-          - ln -sfn ../flatpak-cargo/git/wordcraft-30871b9/assets cargo/assets
+          - ln -sfn ../flatpak-cargo/git/wordcraft-fada16e/assets cargo/assets

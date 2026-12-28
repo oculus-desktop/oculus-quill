@@ -87,6 +87,17 @@
   </developer>
 
   <releases>
+    <release version="@VERSION@" date="@DATE@">
+      <description>
+        <ul>
+          <li>A newer word processing engine, with many fixes for tables, comparing, mail merge and right-to-left text</li>
+          <li>A thesaurus, with Shift+F7</li>
+          <li>Table styles, a repeating header row and table sorting</li>
+          <li>Borders and shading, list levels, date and time, drop caps and cover pages</li>
+          <li>Picture cropping and styles, saving files embedded in a document, and your own templates</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.5.1" date="2026-12-19">
       <description>
         <ul>

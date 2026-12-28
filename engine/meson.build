@@ -19,6 +19,18 @@ engine_lib = custom_target(
     install_dir: join_paths(get_option('prefix'), get_option('libdir')),
 )
 
+# The bridge's own tests, in the build's cargo target folder
+test(
+    'cargo',
+    cargo,
+    args: ['test', '--release', '--locked', '--manifest-path', meson.current_source_dir() / 'Cargo.toml'],
+    env: ['CARGO_TARGET_DIR=' + meson.current_build_dir() / 'cargo-target'],
+    depends: engine_lib,
+    suite: 'rust',
+    is_parallel: false,
+    timeout: 1800,
+)
+
 engine_dep = declare_dependency(
     link_with: engine_lib,
     include_directories: include_directories('include'),

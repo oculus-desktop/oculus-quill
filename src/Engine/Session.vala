@@ -113,7 +113,14 @@ public class Quill.Engine.Session : OculusCraft.EngineSession {
     public async OpenResult new_document (string? template = null) {
         var result = new OpenResult ();
         yield on_engine ((handle) => {
-            var status = handle.new_document (template);
+            // A path is one of the person's own templates: a blank document takes its place
+            var own = template != null && template.has_prefix ("/");
+            var status = handle.new_document (own ? null : template);
+            if (status == QuillEngine.Status.OK && own) {
+                var b = new Json.Builder ();
+                b.begin_object ().set_member_name ("path").add_string_value (template).end_object ();
+                status = handle.run ("file.newFromTemplate", Json.to_string (b.get_root (), false));
+            }
             if (status == QuillEngine.Status.OK) {
                 result.ok = true;
                 result.sizes = read_sizes (handle);

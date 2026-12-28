@@ -1,7 +1,7 @@
 project(
     'com.oculusdesktop.quill',
     'vala', 'c',
-    version: '0.5.1',
+    version: '27.0',
     meson_version: '>=0.58.0'
 )
 
@@ -21,7 +21,10 @@ add_project_arguments('-DGETTEXT_PACKAGE="@0@"'.format (meson.project_name()), l
 config_data = configuration_data()
 config_data.set_quoted('LOCALEDIR', join_paths(get_option('prefix'), get_option('localedir')))
 config_data.set_quoted('GETTEXT_PACKAGE', meson.project_name())
-config_data.set_quoted('VERSION', meson.project_version())
+# The release this source is built from: the 27.0-N tag CI put on it
+app_version = run_command('sh', oculuscraft_proj.get_variable('app_version'), meson.project_source_root(),
+    check: true).stdout().strip()
+config_data.set_quoted('VERSION', app_version)
 config_file = configure_file(
     input: 'src/Config.vala.in',
     output: '@BASENAME@',
@@ -56,6 +59,7 @@ app_sources = files(
     'src/Widgets/ReviewDialogs.vala',
     'src/Widgets/NavigationPane.vala',
     'src/Widgets/InsertDialogs.vala',
+    'src/Widgets/WordFeatures.vala',
     'src/Widgets/PageWidget.vala',
     'src/Widgets/TextCanvas.vala',
     'src/Widgets/ViewMath.vala',

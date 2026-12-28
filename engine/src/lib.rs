@@ -283,6 +283,59 @@ fn click(q: &mut QeSession, page: usize, x: f32, y: f32, extend: bool, double: b
     s.run("caret.set", &at)
 }
 
+fn table_info(s: &Session) -> Option<Value> {
+    let focus = &s.sel.focus;
+    let (path, _, _) = focus.path.cell()?;
+    let table = s.doc.table(focus.story, &path)?;
+    let look = &table.props.look;
+    Some(json!({
+        "style": table.props.style,
+        "repeatHeader": table.rows.first().is_some_and(|row| row.props.header),
+        "look": {
+            "headerRow": look.header_row,
+            "totalRow": look.total_row,
+            "bandedRows": look.banded_rows,
+            "firstColumn": look.first_column,
+            "lastColumn": look.last_column,
+            "bandedColumns": look.banded_columns,
+        },
+    }))
+}
+
+/// The selected picture's crop (left, top, right, bottom) and display size in points.
+fn selected_picture(s: &Session) -> Option<([f32; 4], f32, f32)> {
+    match wordcraft_engine::cmd::objects::selected(s) {
+        Some((_, wordcraft_engine::doc::para::InlineObject::Image { crop, w, h, .. })) => Some((crop, w, h)),
+        _ => None,
+    }
+}
+
+/// Cropping cuts the picture down, as in Word. The engine alone would stretch what is left over the
+/// old size, so give it the size that keeps the scale.
+fn cropped_size(s: &Session, mut params: Value) -> Value {
+    let Some((old, w, h)) = selected_picture(s) else { return params };
+    let Some(map) = params.as_object_mut() else { return params };
+    let side = |key: &str| map.get(key).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+    let (width, height) = (1.0 - side("left") - side("right"), 1.0 - side("top") - side("bottom"));
+    let (width, height) = (w * width.max(0.05) / (1.0 - old[0] - old[2]).max(0.05), h * height.max(0.05) / (1.0 - old[1] - old[3]).max(0.05));
+    map.entry("width").or_insert(json!(width));
+    map.entry("height").or_insert(json!(height));
+    params
+}
+
+fn select_inserted(s: &mut Session, result: &Value) {
+    // One taken into a drawing canvas is not a character of the text
+    if result.get("media").is_none() || result.get("canvasMember").is_some() || !s.sel.is_collapsed() {
+        return;
+    }
+    let end = s.sel.focus.clone();
+    let Some(off) = end.off.checked_sub(wordcraft_engine::doc::para::OBJ.len_utf8()) else { return };
+    let start = wordcraft_engine::doc::Pos { off, ..end.clone() };
+    if s.doc.para_at(&start).and_then(|p| p.object_at(off)).is_some_and(|o| o.is_drawing()) {
+        s.set_selection(wordcraft_engine::Selection { anchor: start, focus: end });
+    }
+}
+
 fn word_counts(s: &mut Session) -> Result<Value, wordcraft_engine::CmdError> {
     let selected = if s.sel.is_collapsed() { None } else { Some(s.run("review.wordCount", &json!({}))?["words"].clone()) };
     let sel = s.sel.clone();
@@ -456,6 +509,37 @@ pub unsafe extern "C" fn qe_session_run(session: *mut QeSession, command: *const
         q.slot.succeed(&json!({}));
         return QE_OK;
     }
+    // The table at the caret: its style, which parts the style sets apart, and whether its first row repeats.
+    if command == "quill.tableInfo" {
+        let result = catch_unwind(AssertUnwindSafe(|| table_info(&q.session)));
+        return match result {
+            Ok(Some(value)) => {
+                q.slot.succeed(&value);
+                QE_OK
+            }
+            Ok(None) => {
+                q.set_error("the caret is not in a table");
+                QE_EINVAL
+            }
+            Err(p) => {
+                q.set_error(panic_message(&p));
+                QE_EPANIC
+            }
+        };
+    }
+    // How much is already cut off each side of the selected picture.
+    if command == "quill.pictureCrop" {
+        return match selected_picture(&q.session) {
+            Some((crop, _, _)) => {
+                q.slot.succeed(&json!({ "left": crop[0], "top": crop[1], "right": crop[2], "bottom": crop[3] }));
+                QE_OK
+            }
+            None => {
+                q.set_error("no picture is selected");
+                QE_EINVAL
+            }
+        };
+    }
     if command == "quill.selectObjectAt" {
         let page = params.get("page").and_then(Value::as_u64).unwrap_or(0) as usize;
         let x = params.get("x").and_then(Value::as_f64).unwrap_or(0.0);
@@ -552,6 +636,7 @@ pub unsafe extern "C" fn qe_session_run(session: *mut QeSession, command: *const
         }
         None => (command, params),
     };
+    let params = if command == "picture.crop" { cropped_size(&q.session, params) } else { params };
 
     if q.session.sel.focus.story == wordcraft_engine::doc::StoryRef::Body {
         q.body_return = Some(q.session.sel.clone());
@@ -565,6 +650,11 @@ pub unsafe extern "C" fn qe_session_run(session: *mut QeSession, command: *const
                     at.off += wordcraft_engine::doc::para::OBJ.len_utf8();
                     q.body_return = Some(wordcraft_engine::Selection::caret(at));
                 }
+            }
+            // The engine leaves the caret after what it inserted, for scripts. A person's picture or
+            // icon arrives selected, ready to be sized.
+            if matches!(command, "insert.picture" | "insert.icon") {
+                select_inserted(&mut q.session, &value);
             }
             q.slot.succeed(&value);
             QE_OK

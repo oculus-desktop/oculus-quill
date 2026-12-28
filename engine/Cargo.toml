@@ -13,8 +13,8 @@ crate-type = ["cdylib", "rlib"]
 # WordCraft (oculus-desktop/wordcraft, branch oculus-fixes of storytold/wordcraft) is MIT OR Apache-2.0. Pinned to an exact commit: it moves fast.
 # Bump deliberately, rebuild, and re-run `cargo test`. Notices live in THIRD-PARTY.md.
 [dependencies]
-oculus-craft-ffi = { git = "https://github.com/oculus-desktop/oculus-craft", rev = "19c37186595fcac113729b8454c077d552e12054" }
-wordcraft-engine = { git = "https://github.com/oculus-desktop/wordcraft", rev = "30871b91490414fddf88809dd3e608101d47005d" }
+oculus-craft-ffi = { git = "https://github.com/oculus-desktop/oculus-craft", rev = "a078844b98d83d26cf53a24e1a10ef98c8a442d1" }
+wordcraft-engine = { git = "https://github.com/oculus-desktop/wordcraft", rev = "fada16eb9614273af269a309eb01af694c2e29f3" }
 serde_json = "1"
 # The same kurbo vello_cpu (WordCraft's rasteriser) uses: `render_region` takes its `Affine`.
 kurbo = "0.13"
@@ -34,4 +34,4 @@ panic = "unwind"
 # geometry); cargo reports them unused with our feature set, so they are omitted: re-add them if a
 # build starts failing in those crates. Keep this rev in step with WordCraft when bumping.
 [patch.crates-io]
-krilla = { git = "https://github.com/oculus-desktop/craft-libs", rev = "f681f920388615ec7ed689005c9643a38836b848" }
+krilla = { git = "https://github.com/oculus-desktop/craft-libs", rev = "3e0c3c968245c5e1ef3b2af8d5d63e67975a9b11" }

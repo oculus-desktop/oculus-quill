@@ -45,8 +45,16 @@ configure_file(
     install_dir: join_paths(get_option('datadir'), 'dbus-1', 'services')
 )
 
-i18n.merge_file(
+# The newest <release> takes its version and date from the release tag
+stamped_metainfo = configure_file(
     input: meson.project_name() + '.metainfo.xml.in',
+    output: meson.project_name() + '.stamped.metainfo.xml.in',
+    command: ['sh', oculuscraft_proj.get_variable('stamp_metainfo'), meson.project_source_root(), '@INPUT@'],
+    capture: true,
+)
+
+i18n.merge_file(
+    input: stamped_metainfo,
     output: meson.project_name() + '.metainfo.xml',
     po_dir: join_paths(meson.project_source_root(), 'po'),
     type: 'xml',

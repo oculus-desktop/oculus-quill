@@ -1678,6 +1678,262 @@ void add_blank_case (TestSuite suite, string name, owned TestFixtureFunc test) {
     suite.add (new TestCase (name, blank_window_up, (owned) test, fixture_down));
 }
 
+// Every widget of `type` under `widget`, in the order they are laid out
+void find_all (Gtk.Widget widget, Type type, GenericArray<Gtk.Widget> into) {
+    if (widget.get_type ().is_a (type)) {
+        into.add (widget);
+        return;
+    }
+    for (var child = widget.get_first_child (); child != null; child = child.get_next_sibling ()) {
+        find_all (child, type, into);
+    }
+}
+
+Gtk.Widget nth (Gtk.Widget root, Type type, int index = 0) {
+    var found = new GenericArray<Gtk.Widget> ();
+    find_all (root, type, found);
+    assert_cmpint (found.length, CompareOperator.GT, index);
+    return found[index];
+}
+
+// Runs a window action and hands back the dialog it opened
+Gtk.Window open_dialog (MainWindow win, string action) {
+    assert_true (win.lookup_action (action).enabled);
+    win.lookup_action (action).activate (null);
+    var dialog = wait_dialog (win);
+    screenshot_window (dialog, action + ".png");
+    return dialog;
+}
+
+void accept (Gtk.Window dialog) {
+    spin (200);
+    assert_nonnull (dialog.default_widget);
+    dialog.default_widget.activate ();
+    assert_true (wait_until (() => !dialog.visible));
+    spin (400);
+}
+
+string engine_query (DocumentView view, string command, string? params = null) {
+    string? got = null;
+    view.run.begin (command, params, false, (obj, res) => {
+        var result = view.run.end (res);
+        got = result.ok ? (result.result ?? "") : "error: " + (result.error ?? "");
+    });
+    assert_true (wait_until (() => got != null));
+    return got;
+}
+
+Json.Object table_info (DocumentView view) {
+    try {
+        return Json.from_string (engine_query (view, "quill.tableInfo")).get_object ();
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+}
+
+void test_table_features () {
+    var win = fixture_win;
+    var view = win.document_view;
+    // Nothing for a table until the caret is in one
+    assert_false (win.lookup_action ("table-style").enabled);
+    assert_false (win.lookup_action ("table-sort").enabled);
+    yield_run (view, "insert.table", "{\"rows\":3,\"cols\":2}");
+    assert_true (wait_until (() => view.edit_state.in_table));
+    foreach (var cell in new string[] { "name", "n", "pear", "2", "apple", "1" }) {
+        yield_run (view, "text.insert", "{\"text\":\"%s\"}".printf (cell));
+        if (cell != "1") {
+            yield_run (view, "text.tab", "{}");
+        }
+    }
+
+    var dialog = open_dialog (win, "table-style");
+    var header_row = (Gtk.CheckButton) nth (dialog, typeof (Gtk.CheckButton), 0);
+    var total_row = (Gtk.CheckButton) nth (dialog, typeof (Gtk.CheckButton), 1);
+    header_row.active = true;
+    total_row.active = true;
+    var styles = (Gtk.DropDown) nth (dialog, typeof (Gtk.DropDown));
+    assert_cmpuint (styles.model.get_n_items (), CompareOperator.GT, 1);
+    styles.selected = 1;
+    accept (dialog);
+    var info = table_info (view);
+    assert_true (info.get_object_member ("look").get_boolean_member ("totalRow"));
+    assert_nonnull (info.get_string_member ("style"));
+
+    assert_false (info.get_boolean_member ("repeatHeader"));
+    // Back to the first row, where repeating starts
+    for (int i = 0; i < 5; i++) {
+        yield_run (view, "text.backTab", "{}");
+    }
+    win.lookup_action ("repeat-header").activate (null);
+    assert_true (wait_until (() => table_info (view).get_boolean_member ("repeatHeader")));
+
+    dialog = open_dialog (win, "table-sort");
+    accept (dialog);
+    var text = document_text (view);
+    assert_cmpint (text.index_of ("apple"), CompareOperator.LT, text.index_of ("pear"));
+    assert_cmpint (text.index_of ("name"), CompareOperator.LT, text.index_of ("apple"));
+}
+
+void test_paragraph_features () {
+    var win = fixture_win;
+    var view = win.document_view;
+    yield_run (view, "text.insert", "{\"text\":\"Once upon a time there was a long paragraph.\"}");
+
+    var dialog = open_dialog (win, "borders-shading");
+    var shade = (Gtk.CheckButton) nth (dialog, typeof (Gtk.CheckButton), 0);
+    shade.active = true;
+    accept (dialog);
+    var paragraph = engine_query (view, "document.paragraph");
+    assert_true ("[217,226,243]" in paragraph.replace (" ", ""));
+
+    dialog = open_dialog (win, "drop-cap");
+    var lines = (Gtk.SpinButton) nth (dialog, typeof (Gtk.SpinButton));
+    lines.value = 4;
+    accept (dialog);
+    // The cap is its own frame: the paragraph after it starts with the second letter
+    assert_true ("nce upon" in document_text (view));
+
+    dialog = open_dialog (win, "insert-date");
+    var format = (Gtk.DropDown) nth (dialog, typeof (Gtk.DropDown));
+    format.selected = 3;
+    accept (dialog);
+    assert_true (new DateTime.now_local ().format ("%Y-%m-%d") in document_text (view));
+
+    dialog = open_dialog (win, "cover-page");
+    var title = (Gtk.Entry) nth (dialog, typeof (Gtk.Entry), 0);
+    title.text = "A Very Particular Title";
+    accept (dialog);
+    assert_true ("A Very Particular Title" in document_text (view));
+}
+
+void test_list_levels () {
+    var win = fixture_win;
+    var view = win.document_view;
+    yield_run (view, "para.numbering", "{}");
+    yield_run (view, "text.insert", "{\"text\":\"item\"}");
+    win.lookup_action ("list-level").activate (new Variant.int32 (2));
+    assert_true (wait_until (() => "\"level\":2" in engine_query (view, "document.paragraph").replace (" ", "")));
+    assert_true (win.lookup_action ("restart-numbering").enabled);
+    win.lookup_action ("restart-numbering").activate (null);
+    spin (300);
+}
+
+void test_thesaurus () {
+    var win = fixture_win;
+    var view = win.document_view;
+    yield_run (view, "text.insert", "{\"text\":\"a happy day\"}");
+    yield_run (view, "caret.home", "{}");
+    yield_run (view, "caret.wordRight", "{}");
+    bool done = false;
+    win.look_up.begin ((obj, res) => {
+        assert_true (win.look_up.end (res));
+        done = true;
+    });
+    assert_true (wait_until (() => done));
+    var dialog = win.thesaurus_dialog;
+    assert_cmpstr (dialog.word, CompareOperator.EQ, "happy");
+    var flow = (Gtk.FlowBoxChild) nth (dialog, typeof (Gtk.FlowBoxChild));
+    screenshot_window (dialog, "thesaurus.png");
+    ((Gtk.Button) flow.child).clicked ();
+    assert_true (wait_until (() => !("happy" in document_text (view))));
+    assert_true ("a " in document_text (view));
+    assert_null (win.thesaurus_dialog);
+
+    // A word with no synonyms opens nothing
+    yield_run (view, "select.all", "{}");
+    yield_run (view, "text.insert", "{\"text\":\"qzxqzx\"}");
+    done = false;
+    win.look_up.begin ((obj, res) => {
+        assert_false (win.look_up.end (res));
+        done = true;
+    });
+    assert_true (wait_until (() => done));
+    assert_null (win.thesaurus_dialog);
+}
+
+void test_picture_features () {
+    var win = fixture_win;
+    var view = win.document_view;
+    assert_false (win.lookup_action ("crop-picture").enabled);
+    var pixbuf = new Gdk.Pixbuf (Gdk.Colorspace.RGB, false, 8, 200, 100);
+    pixbuf.fill (0x3584E4FF);
+    var path = Path.build_filename (scratch, "blue.png");
+    try {
+        pixbuf.save (path, "png");
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+    yield_run (view, "insert.picture", "{\"path\":\"%s\"}".printf (path));
+    assert_true (wait_until (() => view.edit_state.object_selected && view.edit_state.object_is_picture));
+    var before = view.edit_state.object_rect;
+
+    var dialog = open_dialog (win, "crop-picture");
+    ((Gtk.SpinButton) nth (dialog, typeof (Gtk.SpinButton), 0)).value = 50;
+    accept (dialog);
+    assert_true (wait_until (() => view.edit_state.object_rect.w < before.w * 0.75));
+    // The picture was cut, not squeezed: its height stays, and the dialog remembers the cut
+    assert_cmpfloat (Math.fabs (view.edit_state.object_rect.h - before.h), CompareOperator.LT, 1.0);
+    dialog = open_dialog (win, "crop-picture");
+    assert_cmpint (((Gtk.SpinButton) nth (dialog, typeof (Gtk.SpinButton), 0)).get_value_as_int (), CompareOperator.EQ, 50);
+    dialog.close ();
+    spin (200);
+    win.lookup_action ("picture-style").activate (new Variant.string ("shadow"));
+    spin (400);
+
+    // A picture holds no file, so there is nothing to save out of it
+    bool done = false;
+    WordFeatures.embedded_name.begin (view, (obj, res) => {
+        assert_null (WordFeatures.embedded_name.end (res));
+        done = true;
+    });
+    assert_true (wait_until (() => done));
+    done = false;
+    WordFeatures.save_embedded_to.begin (view, Path.build_filename (scratch, "none.bin"), (obj, res) => {
+        string? why;
+        assert_false (WordFeatures.save_embedded_to.end (res, out why));
+        assert_nonnull (why);
+        done = true;
+    });
+    assert_true (wait_until (() => done));
+    assert_false (FileUtils.test (Path.build_filename (scratch, "none.bin"), FileTest.EXISTS));
+}
+
+void test_own_templates () {
+    var win = fixture_win;
+    var view = win.document_view;
+    yield_run (view, "text.insert", "{\"text\":\"Memo heading\"}");
+    var dialog = open_dialog (win, "save-template");
+    ((Gtk.Entry) nth (dialog, typeof (Gtk.Entry))).text = "My Memo";
+    accept (dialog);
+    var saved = Path.build_filename (WordFeatures.templates_folder (), "My Memo.dotx");
+    assert_true (wait_until (() => FileUtils.test (saved, FileTest.EXISTS)));
+    // The document on screen is not the template
+    assert_null (view.edit_state.path);
+
+    bool done = false;
+    string[] names = {};
+    string[] paths = {};
+    WordFeatures.list_templates.begin (view.session, (obj, res) => {
+        WordFeatures.list_templates.end (res, out names, out paths);
+        done = true;
+    });
+    assert_true (wait_until (() => done));
+    assert_cmpint (names.length, CompareOperator.EQ, 1);
+    assert_cmpstr (names[0], CompareOperator.EQ, "My Memo");
+
+    var other = blank_window ();
+    done = false;
+    other.document_view.new_document.begin (paths[0], (obj, res) => {
+        assert_null (other.document_view.new_document.end (res));
+        done = true;
+    });
+    assert_true (wait_until (() => done));
+    assert_true ("Memo heading" in document_text (other.document_view));
+    assert_null (other.document_view.edit_state.path);
+    other.force_close ();
+    FileUtils.remove (saved);
+}
+
 int main (string[] args) {
     // A bus of our own, for the application to register on. Up before GTK connects, and before it starts threads.
     // up () takes the display away along with the session bus, so put it back.
@@ -1747,6 +2003,12 @@ int main (string[] args) {
         suite.add (new TestCase ("tour", scratch_up, test_tour, fixture_down));
     }
     suite.add (new TestCase ("object-selection", empty_window_900x720_up, test_object_selection, fixture_down));
+    suite.add (new TestCase ("table-features", blank_window_up, test_table_features, fixture_down));
+    suite.add (new TestCase ("paragraph-features", blank_window_up, test_paragraph_features, fixture_down));
+    suite.add (new TestCase ("list-levels", blank_window_up, test_list_levels, fixture_down));
+    suite.add (new TestCase ("thesaurus", blank_window_up, test_thesaurus, fixture_down));
+    suite.add (new TestCase ("picture-features", blank_window_up, test_picture_features, fixture_down));
+    suite.add (new TestCase ("own-templates", blank_window_up, test_own_templates, fixture_down));
     suite.add (new TestCase ("about", fixture_window_up, test_about, fixture_down));
     suite.add (new TestCase ("keyboard", empty_window_1100x760_up, test_keyboard, fixture_down));
     suite.add (new TestCase ("store-screenshots", empty_window_1280x720_up, test_store_screenshots, fixture_down));

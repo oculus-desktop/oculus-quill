@@ -2279,10 +2279,25 @@ public class Quill.DocumentView : Gtk.Box, OculusCraft.FindProvider {
         if (edit_state.object_selected) {
             var object_section = new Menu ();
             object_section.append (_("Format Object…"), "win.format-object");
+            if (edit_state.object_is_picture) {
+                object_section.append (_("Crop…"), "win.crop-picture");
+            }
+            if ((yield WordFeatures.embedded_name (this)) != null) {
+                object_section.append (_("Save Embedded File…"), "win.save-embedded");
+                object_section.append (_("Open Embedded File"), "win.open-embedded");
+            }
             object_section.append (_("Insert Caption…"), "win.insert-caption");
             menu.append_section (null, object_section);
         }
+        if (edit_state.in_table) {
+            var table_section = new Menu ();
+            table_section.append (_("Table Style…"), "win.table-style");
+            table_section.append (_("Repeat Header Row"), "win.repeat-header");
+            table_section.append (_("Sort…"), "win.table-sort");
+            menu.append_section (null, table_section);
+        }
         var more = new Menu ();
+        more.append (_("Thesaurus…"), "win.thesaurus");
         more.append (_("Font…"), "win.font-dialog");
         more.append (_("Paragraph…"), "win.paragraph-dialog");
         more.append (_("Link…"), "win.insert-link");

@@ -457,6 +457,8 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
                 "{\"value\":%s}".printf (value.get_boolean () ? "true" : "false"), false);
         });
         add_action (proofing);
+        add_word_feature_actions ();
+        add_simple ("thesaurus", () => look_up.begin ());
         add_review_action ("accept-change", "review.accept");
         add_review_action ("reject-change", "review.reject");
         add_review_action ("accept-all", "review.acceptAll");
@@ -743,7 +745,8 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
         "word-count", "goto-page", "find", "replace", "view-mode", "focus-mode", "paragraph-marks", "track-changes",
         "new-comment", "insert-link", "insert-table", "insert-footnote", "insert-endnote", "insert-caption",
         "font-dialog", "paragraph-dialog", "compare", "combine", "restrict-editing", "check-accessibility",
-        "inspect-document", "mail-merge", "envelopes", "labels", "read-aloud"
+        "inspect-document", "mail-merge", "envelopes", "labels", "read-aloud",
+        "insert-date", "drop-cap", "cover-page", "borders-shading", "list-level", "restart-numbering", "save-template", "thesaurus"
     };
 
     private void set_document_actions_enabled (bool enabled) {
@@ -752,6 +755,136 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
             if (action != null) {
                 action.set_enabled (enabled);
             }
+        }
+    }
+
+    private static Menu insert_menu () {
+        var menu = new Menu ();
+        menu.append (_("Date and Time…"), "win.insert-date");
+        menu.append (_("Drop Cap…"), "win.drop-cap");
+        menu.append (_("Cover Page…"), "win.cover-page");
+        return menu;
+    }
+
+    private static Menu table_menu () {
+        var menu = new Menu ();
+        menu.append (_("Table Style…"), "win.table-style");
+        menu.append (_("Repeat Header Row"), "win.repeat-header");
+        menu.append (_("Sort…"), "win.table-sort");
+        menu.append (_("Distribute Rows"), "win.distribute-rows");
+        menu.append (_("Distribute Columns"), "win.distribute-columns");
+        menu.append (_("AutoFit to Contents"), "win.autofit-contents");
+        menu.append (_("AutoFit to Page Width"), "win.autofit-window");
+        return menu;
+    }
+
+    private static Menu picture_menu () {
+        var menu = new Menu ();
+        menu.append (_("Crop…"), "win.crop-picture");
+        string[] ids = { "simpleFrame", "thickFrame", "rounded", "softEdge", "shadow" };
+        string[] names = { _("Simple Frame"), _("Thick Frame"), _("Rounded"), _("Soft Edge"), _("Shadow") };
+        var styles = new Menu ();
+        for (int i = 0; i < ids.length; i++) {
+            var item = new MenuItem (names[i], null);
+            item.set_action_and_target_value ("win.picture-style", new Variant.string (ids[i]));
+            styles.append_item (item);
+        }
+        menu.append_submenu (_("Picture Style"), styles);
+        menu.append (_("Save Embedded File…"), "win.save-embedded");
+        menu.append (_("Open Embedded File"), "win.open-embedded");
+        return menu;
+    }
+
+    /** The open thesaurus dialog, if any (test access). */
+    public OculusCraft.ThesaurusDialog? thesaurus_dialog { get; private set; default = null; }
+
+    /** Synonyms for the word at the caret, or the first of the selection; false when there are none. */
+    public async bool look_up () {
+        var result = yield document_view.run ("review.thesaurus", null, false);
+        var word = "";
+        try {
+            if (result.ok && result.result != null) {
+                word = Json.from_string (result.result).get_object ().get_string_member_with_default ("word", "");
+            }
+        } catch (Error e) {
+            debug ("thesaurus: %s", e.message);
+        }
+        if (word.strip () == "") {
+            toast_overlay.add_toast (new Adw.Toast (_("Put the cursor in a word to look it up")));
+            return false;
+        }
+        var dialog = new OculusCraft.ThesaurusDialog () { transient_for = this };
+        dialog.chosen.connect ((given, index, synonym) => {
+            var b = new Json.Builder ();
+            b.begin_object ().set_member_name ("with").add_string_value (synonym).end_object ();
+            document_view.run.begin ("review.replaceWord", Json.to_string (b.get_root (), false));
+        });
+        if (!dialog.look_up (word)) {
+            dialog.destroy ();
+            toast_overlay.add_toast (new Adw.Toast (_("No synonyms found for “%s”").printf (word)) { use_markup = false });
+            return false;
+        }
+        // Closing destroys the dialog, without a close request and not before the last reference goes
+        dialog.response.connect (() => thesaurus_dialog = null);
+        dialog.chosen.connect (() => thesaurus_dialog = null);
+        thesaurus_dialog = dialog;
+        dialog.present ();
+        return true;
+    }
+
+    private delegate void Act ();
+
+    private void add_simple (string name, owned Act act) {
+        var action = new SimpleAction (name, null);
+        action.activate.connect (() => act ());
+        add_action (action);
+    }
+
+    private void add_word_feature_actions () {
+        add_simple ("insert-date", () => WordFeatures.date_time (document_view, this));
+        add_simple ("drop-cap", () => WordFeatures.drop_cap (document_view, this));
+        add_simple ("cover-page", () => WordFeatures.cover_page (document_view, this));
+        add_simple ("borders-shading", () => WordFeatures.borders (document_view, this));
+        add_simple ("table-style", () => WordFeatures.table_style.begin (document_view, this));
+        add_simple ("table-sort", () => WordFeatures.sort_table (document_view, this));
+        add_engine_action ("repeat-header", "table.repeatHeader");
+        add_engine_action ("distribute-rows", "table.distributeRows");
+        add_engine_action ("distribute-columns", "table.distributeColumns");
+        add_simple ("autofit-contents", () => document_view.run.begin ("table.autofit", "{\"mode\":\"contents\"}"));
+        add_simple ("autofit-window", () => document_view.run.begin ("table.autofit", "{\"mode\":\"window\"}"));
+        add_engine_action ("restart-numbering", "para.restartNumbering");
+        var level = new SimpleAction ("list-level", VariantType.INT32);
+        level.activate.connect ((value) =>
+            document_view.run.begin ("para.listLevel", "{\"level\":%d}".printf (value.get_int32 ())));
+        add_action (level);
+        add_simple ("crop-picture", () => WordFeatures.crop.begin (document_view, this));
+        var picture_style = new SimpleAction ("picture-style", VariantType.STRING);
+        picture_style.activate.connect ((value) =>
+            document_view.run.begin ("picture.style", "{\"style\":\"%s\"}".printf (value.get_string ())));
+        add_action (picture_style);
+        add_simple ("save-embedded", () => WordFeatures.embedded.begin (document_view, this, false));
+        add_simple ("open-embedded", () => WordFeatures.embedded.begin (document_view, this, true));
+        add_simple ("save-template", () => {
+            var name = document_name != "" ? document_name : _("My Template");
+            var dot = name.last_index_of_char ('.');
+            WordFeatures.save_template (document_view, this, dot > 0 ? name.substring (0, dot) : name);
+        });
+    }
+
+    // What only means something with a table at the caret, or a picture selected
+    private void update_word_feature_actions (Engine.EditState? state) {
+        foreach (var name in new string[] { "table-style", "repeat-header", "table-sort", "distribute-rows",
+                                            "distribute-columns", "autofit-contents", "autofit-window" }) {
+            var action = lookup_action (name) as SimpleAction;
+            action.set_enabled (state != null && state.in_table);
+        }
+        foreach (var name in new string[] { "crop-picture", "picture-style" }) {
+            var action = lookup_action (name) as SimpleAction;
+            action.set_enabled (state != null && state.object_selected && state.object_is_picture);
+        }
+        foreach (var name in new string[] { "save-embedded", "open-embedded" }) {
+            var action = lookup_action (name) as SimpleAction;
+            action.set_enabled (state != null && state.object_selected);
         }
     }
 
@@ -872,9 +1005,21 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
         objects.append (_("Select Next Object"), "win.select-next-object");
         objects.append (_("Select Previous Object"), "win.select-previous-object");
         format.append_section (null, objects);
+        format.append (_("Borders and Shading…"), "win.borders-shading");
+        var levels = new Menu ();
+        for (int i = 0; i < 9; i++) {
+            var item = new MenuItem (_("Level %d").printf (i + 1), null);
+            item.set_action_and_target_value ("win.list-level", new Variant.int32 (i));
+            levels.append_item (item);
+        }
+        format.append_submenu (_("List Level"), levels);
+        format.append (_("Restart Numbering"), "win.restart-numbering");
+        format.append_submenu (_("Picture"), picture_menu ());
 
         var view_section = new Menu ();
         view_section.append_submenu (_("View"), view);
+        view_section.append_submenu (_("Insert"), insert_menu ());
+        view_section.append_submenu (_("Table"), table_menu ());
         view_section.append_submenu (_("Format"), format);
         menu.append_section (null, view_section);
         var references = new Menu ();
@@ -932,6 +1077,7 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
         comments.append (_("Previous Comment"), "win.previous-comment");
         review.append_submenu (_("Comments"), comments);
         review.append (_("Check Spelling as You Type"), "win.check-spelling");
+        review.append (_("Thesaurus…"), "win.thesaurus");
         review.append (_("Word Count"), "win.word-count");
         var speech_menu = new Menu ();
         speech_menu.append (_("Read Aloud / Pause"), "win.read-aloud");
@@ -971,6 +1117,7 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
 
         var file_section = new Menu ();
         file_section.append (_("New from Template…"), "win.new-from-template");
+        file_section.append (_("Save as Template…"), "win.save-template");
         file_section.append (_("Save As…"), "win.save-as");
         file_section.append (_("Export to PDF…"), "win.export-pdf");
         file_section.append (_("Print…"), "win.print");
@@ -1071,6 +1218,13 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
                      yield make_preview ("report"));
         chooser.add ("sample", _("Sample Document"), _("A tour of the formatting Quill offers"),
                      yield make_preview ("sample"));
+        // The person's own templates, after the built-in ones
+        string[] names;
+        string[] paths;
+        yield WordFeatures.list_templates (document_view.session, out names, out paths);
+        for (int i = 0; i < paths.length; i++) {
+            chooser.add (paths[i], names[i], _("Your template"), yield make_preview (paths[i]));
+        }
         var template = yield chooser.choose (this);
         if (template != null) {
             on_new (template == "blank" ? null : template);
@@ -1302,6 +1456,7 @@ public class Quill.MainWindow : OculusCraft.DocumentWindow {
         export_action.set_enabled (state != null);
         print_action.set_enabled (state != null);
         format_object_action.set_enabled (state != null && state.object_selected);
+        update_word_feature_actions (state);
         update_title ();
     }
 

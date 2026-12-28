@@ -30,6 +30,7 @@ public class Quill.Application : OculusCraft.Application {
         set_accels_for_action ("win.new", { "<Control>n" });
         set_accels_for_action ("win.new-from-template", { "<Control><Shift>n" });
         set_accels_for_action ("win.undo", { "<Control>z" });
+        set_accels_for_action ("win.thesaurus", { "<Shift>F7" });
         set_accels_for_action ("win.redo", { "<Control><Shift>z", "<Control>y" });
         set_accels_for_action ("win.find", { "<Control>f" });
         set_accels_for_action ("win.insert-link", { "<Control>k" });
